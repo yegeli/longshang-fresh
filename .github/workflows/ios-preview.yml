@@ -10,13 +10,14 @@ on:
         options:
           - macos-26
           - macos-15
+          - macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   preview:
-    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
+    runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

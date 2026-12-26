@@ -43,7 +43,7 @@ bash mobile/ios/verify.sh
 
 随后，独立的 XCTest 宿主在模拟器的 WKWebView 内执行 DOM 点击，检查本机二进制素材读写、特产馆商品图片加载、杂粮分类、会宁黄小米、保留筛选条件的返回、规格切换、收藏、购物车、结算、下单、刷新后的记录和系统分享面板。测试代码不进入交付包，也不会发送分享内容。结果、截图和 Xcode 测试归档保存在 `qa/ios/report/`。模拟器验证无法替代真机对相机、相册、手势、键盘、不同屏幕和系统分享目标的验收。
 
-也可以手动运行 [iOS preview 工作流](../.github/workflows/ios-preview.yml)。默认使用 `macos-26`，也可选 `macos-15` 复测另一套 Xcode 和模拟器环境。产物 `longshang-ios` 包含两个应用包和校验清单，`longshang-ios-tests` 包含模拟器截图与测试结果。请核对工作流最终状态和报告，失败时也可能保留已生成的文件供排查。
+也可以手动运行 [iOS preview 工作流](../.github/workflows/ios-preview.yml)。默认使用 `macos-26`。复测较早的 Xcode 与 iOS 模拟器时，Apple 芯片选 `macos-15`，Intel 芯片选 `macos-15-intel`。两种环境均构建双架构模拟器包，再在各自的主机架构上启动并测试。产物 `longshang-ios` 包含两个应用包和校验清单，`longshang-ios-tests` 包含模拟器截图与测试结果。请核对工作流最终状态和报告，失败时也可能保留已生成的文件供排查。
 
 ## 离线与隐私
 
