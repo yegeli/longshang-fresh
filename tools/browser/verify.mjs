@@ -293,6 +293,72 @@ async function narrow({ page, go, at, get, tap, capture }) {
   check('空后台示例带明确标记，已有订单时不追加示例');
 }
 
+// Exercise the actual exported scripts and touch controls, including every
+// image and SKU. UI totals must match independently known delivery fees.
+async function allPacks({ page, base, go, get, at, tap, action, storage }) {
+  const rows = [];
+  for (const product of LOCAL_CATALOG) {
+    for (const variant of product.variants) {
+      const small = variant.id === 'small';
+      const shipping = small ? 600 : 1000;
+      const address = small ? 'gansu' : 'shaanxi';
+      const total = variant.price + shipping;
+      await go('specialties/' + product.category);
+      await tap('.catalog-grid .card-view[data-product="' + product.id + '"]');
+      await at('product');
+      const image = await get('.detail-image img').evaluate(async img => {
+        await img.decode();
+        return [img.naturalWidth,img.naturalHeight,img.getAttribute('src')];
+      });
+      assert.deepEqual(image, [800,800,product.image]);
+      await tap('[data-action=variant][data-variant="' + variant.id + '"]');
+      await get('[data-action=variant][data-variant="' + variant.id + '"][aria-pressed=true]').waitFor();
+      await tap('.purchase-bar [data-action=x-add-cart]');
+      await tap('.purchase-bar [data-route=cart]');
+      await at('cart');
+      const cart = await storage(cartKey);
+      assert.equal(cart.length, 1);
+      assert.deepEqual([cart[0].productId,cart[0].quantity,cart[0].variant], [product.id,1,variant.id]);
+      await tap('.cart-estimate');
+      await tap('[data-action=select-address][data-address="' + address + '"]');
+      await get('#modal-root [role=dialog]').waitFor({state:'hidden'});
+      const expected = (total / 100).toFixed(2);
+      assert((await get('.cart-estimate').innerText()).includes(expected));
+      await action('x-cart-checkout');
+      await at('cart-checkout');
+      assert((await get('.checkout-bar strong').innerText()).includes(expected));
+      assert(await get('#app').evaluate(app => app.scrollWidth <= app.clientWidth + 1));
+      await action('x-cart-submit');
+      await at('order');
+      const orders = await storage(ordersKey);
+      assert.equal(orders.length, rows.length + 1);
+      const order = orders[0];
+      assert.deepEqual([order.status,order.shipping,order.total,order.address], ['created',shipping,total,address]);
+      assert.equal(order.items.length, 1);
+      const line = order.items[0];
+      assert.deepEqual([line.productId,line.variant,line.quantity,line.unitPrice,line.image],
+        [product.id,variant.id,1,variant.price,product.image]);
+      assert.equal((await storage(cartKey)).length, 0);
+      assert(await get('.mini-product-photo img').evaluate(async img => {
+        await img.decode();
+        return img.clientWidth <= 86 && img.naturalWidth === 800;
+      }));
+      rows.push({ product:product.id, variant:variant.id, address, cents:variant.price, shipping, total });
+    }
+  }
+  assert.equal(rows.length, 48);
+  await page.reload();
+  await at('order');
+  const persisted = await storage(ordersKey);
+  assert.equal(persisted.length, rows.length);
+  assert.equal(new Set(persisted.map(order => order.id)).size, rows.length);
+  await page.goto(base + 'admin.html');
+  await tap('#admin-nav [data-view=orders]');
+  assert.deepEqual((await storage(ordersKey)).map(order => order.id), persisted.map(order => order.id));
+  await writeFile(join(report,'orders.json'), JSON.stringify(rows, null, 2) + '\n');
+  check('直接打开网页包，24 款商品的 48 个规格逐个点按，核验商品图、两省运费、清车与刷新后的订单');
+}
+
 async function installed({ page, go, tap, at, get, storage, capture }) {
   await go('home');
   await get('link[rel=manifest]').waitFor({state:'attached'});
@@ -340,6 +406,7 @@ try {
   await scenario(await listen(), 'source', 320, 640, narrow);
   const subdirectory = await listen(fileURLToPath(new URL('../', installable))) + 'installable/';
   await scenario(subdirectory, 'installed', 390, 844, installed);
+  await scenario(installable.href, 'packs', 390, 844, allPacks);
   await writeFile(join(report,'result.json'), JSON.stringify({
     browser: browser.version(), results, pictures, errors
   }, null, 2) + '\n');

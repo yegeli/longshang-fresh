@@ -29,16 +29,16 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build simulator and unsigned device applications
         run: bash mobile/ios/build.sh
-      - name: Install release archive and test shopping in a fresh iPhone simulator
-        run: bash mobile/ios/verify.sh
       - name: Save app archives and checksums
-        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: longshang-ios
           path: qa/ios/exports/
           compression-level: 0
-          if-no-files-found: warn
+          if-no-files-found: error
+      - name: Install release archive and test shopping in a fresh iPhone simulator
+        run: bash mobile/ios/verify.sh
+        timeout-minutes: 19
       - name: Save screenshots and XCTest results
         if: always()
         uses: actions/upload-artifact@v7

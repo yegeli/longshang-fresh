@@ -57,6 +57,6 @@ npm run test:browser
 
 [构建脚本](../scripts/build-distribution.mjs) 只复制商城页面、样式、允许的公开素材和许可证。将两个脚本入口各自打包并固定为本机模式。打包版不会探测云端 API。`npm run build` 仍保留给原有云端项目，不能拿其输出替换移动应用资源。
 
-[浏览器检查](../tools/browser/verify.mjs) 优先使用已安装的 Chrome，亦可通过 `CHROME_PATH` 指定浏览器，或在 `tools/browser` 下执行 `npx playwright install chromium`。测试创建隔离的临时用户目录，只连接测试启动的本机服务。截图及结果在 `qa/browser/`。
+[浏览器检查](../tools/browser/verify.mjs) 优先使用已安装的 Chrome，亦可通过 `CHROME_PATH` 指定浏览器，或在 `tools/browser` 下执行 `npx playwright install chromium`。测试创建隔离的临时用户目录，只连接测试启动的本机服务。测试也直接打开打包后的网页，逐个触控 48 个规格，每款的两种包装分别选择甘肃和陕西，核对价格、运费、订单快照、清车和商家端记录。截图及结果在 `qa/browser/`，逐款金额记录为 `orders.json`，单位是分。
 
 Android 和 iOS 各有独立的编译脚本、手动构建工作流和模拟器测试。生成的安装包、测试报告、签名材料均不纳入源码提交。本机 24 款商品与线上在售目录分开维护。升级本机目录时优先保留原有编辑、下架、草稿和上传的素材，同编号商品不会被覆盖。

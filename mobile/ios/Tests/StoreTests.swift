@@ -125,10 +125,25 @@ final class StoreTests: XCTestCase {
         throw Failure("未找到商城主窗口")
     }
 
+    // Keep the test host on the same completion-handler WebKit API as the app.
+    // Xcode 16.4's async JS overlay links a dylib unavailable in its iOS 18.5 runtime.
+    @MainActor
+    private func evaluate(_ web: WKWebView, _ script: String) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            web.evaluateJavaScript(script) { value, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: value as? String ?? "")
+                }
+            }
+        }
+    }
+
     @MainActor
     private func value(_ web: WKWebView, _ expression: String) async throws -> Bool {
-        let result: Any = try await web.evaluateJavaScript("Boolean(\(expression))")
-        return result as? Bool == true
+        let result = try await evaluate(web, "String(Boolean(\(expression)))")
+        return result == "true"
     }
 
     @MainActor
@@ -137,7 +152,7 @@ final class StoreTests: XCTestCase {
             if (try? await value(web, expression)) == true { return }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        let diagnostic: Any? = try? await web.evaluateJavaScript("location.href + ' ' + document.body.innerText.slice(0,600)")
+        let diagnostic = try? await evaluate(web, "location.href + ' ' + document.body.innerText.slice(0,600)")
         try? await snapshot(web, name: "failure")
         throw Failure("等待条件失败 \(expression) — \(diagnostic ?? "未读到页面")")
     }
@@ -176,14 +191,18 @@ final class StoreTests: XCTestCase {
             await request(indexedDB.deleteDatabase(name));
             return copy.size === 3 && new Uint8Array(await copy.arrayBuffer())[1] === 86;
             """
-        let stored: Bool = try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
-                switch result {
-                case .success(let value): continuation.resume(returning: value as? Bool == true)
-                case .failure(let error): continuation.resume(throwing: error)
-                }
-            }
-        }
+        _ = try await evaluate(web, """
+            window.mediaProbe = { done: false };
+            (async () => {
+                \(script)
+            })().then(
+                result => { window.mediaProbe = { done: true, stored: result }; },
+                error => { window.mediaProbe = { done: true, error: String(error) }; }
+            );
+            'started'
+            """)
+        try await wait(web, "window.mediaProbe.done")
+        let stored = try await value(web, "window.mediaProbe.stored === true")
         XCTAssertTrue(stored, "无法读取已保存的二进制素材")
     }
 
@@ -210,7 +229,10 @@ final class StoreTests: XCTestCase {
         attachment.lifetime = .keepAlways
         attachment.name = name
         add(attachment)
-        let fits = try await value(web, "document.documentElement.scrollWidth <= innerWidth + 1")
+        let fits = try await value(web, """
+            document.documentElement.scrollWidth <= innerWidth + 1 &&
+            document.querySelector('#app').scrollWidth <= document.querySelector('#app').clientWidth + 1
+            """)
         XCTAssertTrue(fits, "出现横向溢出：\(name)")
     }
     #endif
