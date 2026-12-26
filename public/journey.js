@@ -1,8 +1,11 @@
 import { esc, icon } from './ui.js';
 import { isProductAvailable } from './model.js';
+import { categoryRail, recommendations, featureBanner } from './market.js';
+import { matchesProduct } from './discovery.js';
+import { CATEGORY_NAMES } from './regional-catalog.js';
 import { getStorefrontState } from './storefront-store.js';
 
-const CATEGORIES = [['all', '全部'], ['fruit', '鲜果'], ['dried', '干货'], ['vegetable', '蔬菜']];
+const CATEGORIES = [['all', '全部'], ...Object.entries(CATEGORY_NAMES)];
 const encode = value => encodeURIComponent(String(value));
 const routeTo = (type, id) => `${type}/${encode(id)}`;
 
@@ -11,6 +14,7 @@ const routeTo = (type, id) => `${type}/${encode(id)}`;
 export function createJourney(api) {
   let province = 'all', shopRegion = 'all', keyword = '';
   const shopFilters = new Map();
+  let cover = 0, group = 'all', limit = 8;
   const state = () => (api.getStorefrontState || getStorefrontState)();
   const catalog = () => (api.catalog?.() || []).filter(isProductAvailable);
   const product = id => catalog().find(item => item.id === id);
@@ -54,9 +58,46 @@ export function createJourney(api) {
   function home() {
     const current = state(), items = catalog();
     const regions = current.ready && !current.error ? current.regions : [];
+    const active = regions.filter(place => !place.preview && regionProducts(place).length > 0);
     const shops = current.ready && !current.error ? current.shops.filter(shop => !shop.preview && shopProducts(shop).length) : [];
-    const featured = items.find(item => item.id === 'jingtai-apple') || items[0];
-    return `<section class="journey-page journey-home"><div class="journey-location"><span>${icon('pin', 17)} 从甘肃 · 景泰出发</span><button data-action="support" aria-label="打开客服与帮助">${icon('chat', 19)} 帮助</button></div>${searchForm()}<div class="journey-hero"><img src="assets/orchard.jpg" alt="果园示意图片"><div class="journey-hero-shade"></div><div class="journey-hero-copy"><span>一方水土，一份家乡味</span><h1>从景泰出发，<br>把好物带回家。</h1><p>先认识产地与采购者，<br>再慢慢挑一份喜欢的味道。</p>${featured ? `<button data-action="view-product" data-product="${esc(featured.id)}">看看${esc(featured.name)} ${icon('arrow', 17)}</button>` : navigate('regions', '先逛产区', 'journey-hero-button')}</div><span class="journey-photo-note">图片为示意</span></div><nav class="journey-shortcuts" aria-label="发现好物"><button data-action="navigate" data-route="regions"><span>${icon('pin', 24)}</span><strong>逛产区</strong><small>看看好物来处</small></button><button data-action="navigate" data-route="shops"><span>${icon('user', 24)}</span><strong>认识采购者</strong><small>走进他们的店</small></button><button data-action="navigate" data-route="origin"><span>${icon('leaf', 24)}</span><strong>采收视频</strong><small>从田间看起</small></button></nav>${directoryStatus(current)}<section class="journey-section">${heading('沿着产区去发现', '从家乡开始，慢慢认识更多地方', navigate('regions', '全部产区'))}${regions.length ? `<div class="journey-region-strip" aria-label="产区列表">${regions.slice(0, 5).map(region => regionCard(region, true)).join('')}</div>` : !current.error && current.ready ? empty('产区档案正在准备', '商品与产区信息更新后，再一起走走。') : ''}</section><section class="journey-section">${heading('认识好物背后的采购者', '进店看看介绍、商品与采收素材', navigate('shops', '全部店铺'))}${shops.length ? `<div class="journey-shop-list">${shops.slice(0, 2).map(shopCard).join('')}</div>` : !current.error && current.ready ? empty('采购者店铺正在准备', '上架商品的采购者店铺会在这里展示。') : ''}</section><section class="journey-section">${heading('当季好物，慢慢挑', '鲜果、干货和家常蔬菜，都可以点开看', navigate('specialties', '特产馆'))}${productGrid(items.slice(0, 6))}</section>${footnote()}</section>`;
+    const recommended = recommendations(items, group, api.availability);
+    const groups = [['all','全部'], ['value','20 元以下'], ['table','家常食材']];
+    return `<section class="market-home">
+      <div class="mobile-search">${searchForm()}</div>
+      ${featureBanner(items, cover, api, regions)}
+      ${categoryRail(items)}
+      ${directoryStatus(current)}
+      <section class="market-section" aria-label="精选商品">
+        <div class="market-heading">
+          <h2>精选好物</h2>
+          <div class="home-filters" role="group" aria-label="精选商品筛选">
+            ${groups.map(([id,label])=>`<button data-action="market-group" data-group="${id}" aria-pressed="${group===id}">${label}</button>`).join('')}
+          </div>
+          ${navigate('specialties', '查看全部')}
+        </div>
+        ${productGrid(recommended.slice(0,limit))}
+        ${recommended.length>limit ? `<button class="market-more" data-action="market-more">查看更多好物 ${icon('chevronDown',16)}</button>` : ''}
+      </section>
+      ${active.length ? `<section class="market-section">
+        <div class="market-heading"><h2>循味逛产区</h2>${navigate('regions', '全部产区')}</div>
+        <div class="origin-gallery">${active.slice(0,4).map(place=>`<button data-action="navigate" data-route="${esc(routeTo('region',place.id))}">
+          <img src="${esc(place.image || 'assets/orchard.jpg')}" alt="" loading="lazy"><span><strong>${esc(place.name)}</strong><small>${regionProducts(place).length} 款好物 ${icon('arrow',15)}</small></span>
+        </button>`).join('')}</div>
+      </section>` : ''}
+      ${shops.length ? `<section class="market-section shop-teaser">
+        <div class="market-heading"><h2>产地店铺</h2>${navigate('shops','全部店铺')}</div>
+        <div class="journey-shop-list">${shops.slice(0,2).map(shopCard).join('')}</div>
+      </section>` : ''}
+      <footer class="market-footer">
+        <div><img loading="lazy" src="assets/longshang.svg" width="30" height="30" alt=""><span>陇上鲜集 · 从景泰出发</span></div>
+        <nav aria-label="商城服务">
+          ${navigate('regions', '逛产区') }${navigate('shops', '采购者店铺') }${navigate('origin', '采收记录')}
+          <button data-action="support">客服与帮助</button><button data-action="about">关于我们</button>
+          <a href="admin.html#/dashboard">商家后台</a>
+        </nav>
+        <p>模拟商品与价格 · 图片仅供示意 · 不产生真实交易</p>
+      </footer>
+    </section>`;
   }
 
   function regions() {
@@ -64,7 +105,7 @@ export function createJourney(api) {
     const provinces = [...new Set(current.regions.map(region => region.province))];
     if (province !== 'all' && !provinces.includes(province)) province = 'all';
     const visible = current.regions.filter(region => province === 'all' || region.province === province);
-    return `${api.title('逛产区', 'home')}<section class="journey-page"><header class="journey-page-intro"><span class="journey-kicker">好物有来处</span><h1>循着家乡味，<br>认识一方水土。</h1><p>先从景泰走起。筹备中的地方可以先认识，暂没有商品可选购。</p></header>${directoryStatus(current)}${current.ready && !current.error ? `<div class="journey-filter-strip" role="group" aria-label="按省份筛选产区">${[['all', '全部产区'], ...provinces.map(value => [value, value])].map(([id, label]) => `<button data-action="journey-province" data-province="${esc(id)}" aria-pressed="${province === id}" class="${province === id ? 'is-selected' : ''}">${esc(label)}</button>`).join('')}</div><div class="journey-list-heading"><h2>${province === 'all' ? '从这里出发' : esc(province)}</h2><span>${visible.length} 个产区</span></div>${visible.length ? `<div class="journey-region-list">${visible.map(region => regionCard(region)).join('')}</div>` : empty('暂时没有产区档案', '有新的产区信息后，会在这里展示。')}` : ''}${footnote()}</section>`;
+    return `${api.title('逛产区', 'home')}<section class="journey-page"><header class="journey-page-intro"><span class="journey-kicker">好物有来处</span><h1>循着家乡味，<br>认识一方水土。</h1><p>从景泰的果园到西北的田野，按产地挑选喜欢的味道。</p></header>${directoryStatus(current)}${current.ready && !current.error ? `<div class="journey-filter-strip" role="group" aria-label="按省份筛选产区">${[['all', '全部产区'], ...provinces.map(value => [value, value])].map(([id, label]) => `<button data-action="journey-province" data-province="${esc(id)}" aria-pressed="${province === id}" class="${province === id ? 'is-selected' : ''}">${esc(label)}</button>`).join('')}</div><div class="journey-list-heading"><h2>${province === 'all' ? '从这里出发' : esc(province)}</h2><span>${visible.length} 个产区</span></div>${visible.length ? `<div class="journey-region-list">${visible.map(region => regionCard(region)).join('')}</div>` : empty('暂时没有产区档案', '有新的产区信息后，会在这里展示。')}` : ''}${footnote()}</section>`;
   }
 
   function shops() {
@@ -112,14 +153,45 @@ export function createJourney(api) {
   function search(id) {
     if (id !== undefined) keyword = String(id).trim().slice(0, 40);
     const current = state(), query = keyword.toLocaleLowerCase();
-    const related = current.ready && !current.error ? current.shops.filter(store => !store.preview && [store.name, store.procurementName, store.regionLabel].some(value => String(value || '').toLocaleLowerCase().includes(query))).flatMap(store => store.productIds) : [];
-    const items = query ? catalog().filter(item => related.includes(item.id) || [item.name, item.subtitle, item.origin, ...(item.tags || [])].some(value => String(value || '').toLocaleLowerCase().includes(query))) : [];
-    return `${api.title('搜索好物', 'home')}<section class="journey-page journey-search-page">${searchForm()}${keyword ? `<div class="journey-search-summary"><div><h1>“${esc(keyword)}”</h1><p role="status">找到 ${items.length} 款上架好物</p></div><button class="journey-link" data-action="journey-clear-search">清空搜索</button></div>${items.length ? productGrid(items) : empty('还没有找到这份味道', '试试商品名、产区或采购者店名，例如“苹果”“景泰”。', navigate('specialties', '去特产馆看看'))}` : `<header class="journey-page-intro"><h1>你想找哪份家乡味？</h1><p>可以搜索商品名、产区或采购者店名。</p></header><div class="journey-filter-strip" aria-label="搜索示例">${['苹果', '枸杞', '景泰'].map(value => `<button data-action="journey-search-example" data-keyword="${value}">${value}</button>`).join('')}</div>`}${footnote()}</section>`;
+    const directory = current.ready && !current.error ? current : {shops:[], regions:[]};
+    const items = query ? catalog().filter(item => {
+      const shop = directory.shops.find(store => !store.preview && store.productIds.includes(item.id));
+      const region = directory.regions.find(place => !place.preview && place.productIds.includes(item.id));
+      return matchesProduct(item, query, [shop?.name, shop?.procurementName, region?.name, region?.province]);
+    }) : [];
+    return `${api.title('搜索好物', 'home')}<section class="journey-page journey-search-page">${searchForm()}${keyword ? `<div class="journey-search-summary"><div><h1>“${esc(keyword)}”</h1><p role="status">找到 ${items.length} 款上架好物</p></div><button class="journey-link" data-action="journey-clear-search">清空搜索</button></div>${items.length ? productGrid(items) : empty('还没有找到这份味道', '试试商品名、产区或采购者店名，例如“苹果”“景泰”。', navigate('specialties', '去特产馆看看'))}` : `<header class="journey-page-intro"><h1>你想找哪份家乡味？</h1><p>可以搜索商品名、产区或采购者店名。</p></header><div class="journey-filter-strip" aria-label="搜索示例">${['苹果', '枸杞', '景泰', '小米', '坚果', '兰州'].map(value => `<button data-action="journey-search-example" data-keyword="${value}">${value}</button>`).join('')}</div>`}${footnote()}</section>`;
   }
 
-  function handleClick(dataset) {
+  function handleClick(dataset, trigger) {
     const d = dataset || {};
     switch (d.action) {
+      case 'cover-index':
+      case 'cover-shift': {
+        if (d.action === 'cover-index' && ['0','1','2'].includes(d.index)) cover = Number(d.index);
+        if (d.action === 'cover-shift' && ['-1','1'].includes(d.direction)) cover += Number(d.direction);
+        api.render(true);
+        if (trigger) {
+          const field = d.action === 'cover-index' ? 'index' : 'direction';
+          const value = d[field];
+          if (['-1','0','1','2'].includes(value)) trigger.ownerDocument?.querySelector(`.market-hero [data-${field}="${value}"]`)?.focus({preventScroll:true});
+        }
+        return true;
+      }
+      case 'market-group':
+        if (['all','value','table'].includes(d.group)) {
+          group = d.group;
+          limit = 8;
+          api.render(true);
+          trigger?.ownerDocument?.querySelector('.home-filters [aria-pressed="true"]')?.focus({preventScroll:true});
+        }
+        return true;
+      case 'market-more': {
+        const first = limit;
+        limit += 8;
+        api.render(true);
+        trigger?.ownerDocument?.querySelectorAll('.market-home .card-view')[first]?.focus({preventScroll:true});
+        return true;
+      }
       case 'journey-province':
         if (d.province === 'all' || state().regions.some(region => region.province === d.province)) province = d.province;
         api.render(true); return true;
@@ -143,9 +215,10 @@ export function createJourney(api) {
   }
 
   function handleSubmit(event) {
-    if (event.target?.id !== 'journey-search') return false;
+    if (!['journey-search', 'header-search'].includes(event.target?.id)) return false;
     event.preventDefault();
     keyword = String(event.target.elements?.namedItem('keyword')?.value || '').trim().slice(0, 40);
+    if (event.target.id === 'header-search') event.target.reset();
     api.nav(keyword ? routeTo('search', keyword) : 'search');
     return true;
   }

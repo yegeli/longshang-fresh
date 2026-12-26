@@ -1,6 +1,6 @@
 {
   "name": "longshang-fresh",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -26,7 +26,9 @@
     "wechat:bootstrap-admin": "node scripts/bootstrap-wechat-admin.mjs",
     "build:cloudbase": "node cloudfunctions/market/build.mjs",
     "prepare:cloudbase": "node scripts/prepare-cloudbase.mjs",
-    "test:cloudbase:runtime": "node tests/cloudbase-runtime-smoke.cjs"
+    "test:cloudbase:runtime": "node tests/cloudbase-runtime-smoke.cjs",
+    "build:distribution": "node scripts/build-distribution.mjs",
+    "test:browser": "npm run build:distribution && npm --prefix tools/browser test"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

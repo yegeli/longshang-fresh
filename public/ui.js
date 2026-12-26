@@ -1,4 +1,7 @@
 const iconPaths = {
+  plus: '<path d="M5 12h14M12 5v14" stroke-width="2.3"/>',
+  share: '<path d="M4 10v10h16V10M12 3v12M7 8l5-5 5 5"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   book: '<path d="M3 4h6a4 4 0 0 1 3 2 4 4 0 0 1 3-2h6v16h-6a4 4 0 0 0-3 1 4 4 0 0 0-3-1H3Z"/><path d="M12 6v15M6 8h3M15 8h3"/>',
   cart: '<path d="M2 3h3l3 12h11l3-9H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/>',

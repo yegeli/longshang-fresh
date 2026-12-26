@@ -38,6 +38,67 @@ export function regionForOrigin(value) {
   };
 }
 
+// Keep local demo copy and WebP covers out of remote directory responses.
+// In particular, a shop's registered address never sets a product's origin.
+const localRegions = [
+  {
+    id: 'gansu-jingtai', province: '甘肃', city: '景泰', cover: 'region-jingtai',
+    subtitle: '从家乡果园逛到田间菜地',
+    description: '脆口苹果和鲜梨可以搭个果盘，枸杞和红枣用来煮粥，土豆、玉米、洋葱则适合做一桌家常饭。'
+  },
+  {
+    id: 'shaanxi-dingbian', province: '陕西', city: '定边', cover: 'region-dingbian',
+    subtitle: '小粒荞麦与红芸豆，换一碗主食',
+    description: '试试用荞麦米搭配白米饭，或把煮透的红芸豆加入蔬菜汤。这里的谷物和杂豆都按干粮重量计量。'
+  },
+  {
+    id: 'gansu-lanzhou', province: '甘肃', city: '兰州', cover: 'region-lanzhou',
+    subtitle: '从清甜瓜果，到一杯麦香甜醅',
+    description: '白兰瓜切片上果盘，鲜百合剥瓣入菜，百合酥适合配茶。挑选甜醅子时，别忘了查看冷藏条件与发酵食品提示。'
+  },
+  {
+    id: 'gansu-tianshui', province: '甘肃', city: '天水', cover: 'region-tianshui',
+    subtitle: '花牛苹果的甜，甘谷辣椒的香',
+    description: '两抹红色有两种吃法。花牛苹果可以切块烘烤，甘谷辣椒面则给家常炒菜和面食添一份辛香。'
+  },
+  {
+    id: 'gansu-dunhuang', province: '甘肃', city: '敦煌', cover: 'region-dunhuang',
+    subtitle: '一颗杏，两种酸甜',
+    description: '鲜杏多汁，干制后果肉软韧。一个按带核鲜果称量，一个按去核果干计量，选购时可以顺手比较储存方式。'
+  },
+  {
+    id: 'gansu-longnan', province: '甘肃', city: '陇南', cover: 'region-longnan',
+    subtitle: '剥一颗核桃，闻一缕椒香',
+    description: '从带壳核桃到整粒花椒，再到瓶装橄榄油，选一份搭配早餐，或给晚餐的凉菜添香。'
+  },
+  {
+    id: 'gansu-huining', province: '甘肃', city: '会宁', cover: 'region-huining',
+    subtitle: '细小的黄米粒，熬成一锅早餐粥',
+    description: '从一袋黄小米开始，煮一碗原味小米粥，或添上景泰红枣。按家里的用量挑选单袋或双袋。'
+  },
+  {
+    id: 'qinghai-haidong', province: '青海', city: '海东', cover: 'region-haidong',
+    subtitle: '给热米饭添一把青稞',
+    description: '这里展示颗粒状的青稞米。第一次尝试可和白米搭配，想换个吃法也可以做成温热的谷物碗。'
+  },
+  {
+    id: 'xinjiang-turpan', province: '新疆', city: '吐鲁番', cover: 'region-turpan',
+    subtitle: '从枝头的葡萄到一把绿葡干',
+    description: '一串鲜果适合随餐分享，一把葡萄干可以留作早餐搭配。两种形态在计量、保存和包装上各有讲究。'
+  }
+];
+
+function localRegionForOrigin(value) {
+  const origin = typeof value === 'string' ? value : '';
+  const place = localRegions.find(entry => origin.includes(entry.city) && origin.includes(entry.province));
+  if (!place) return regionForOrigin(value);
+  const { id, province, city, cover, subtitle, description } = place;
+  return {
+    id, name: `${province} · ${city}`, province, subtitle, description,
+    image: `assets/${cover}.webp`, preview: false, productIds: [], shopIds: []
+  };
+}
+
 function dingbianPreview() {
   const region = regionForOrigin('陕西 · 定边');
   return {
@@ -51,13 +112,13 @@ function dingbianPreview() {
 
 // Inputs contain only public display fields and an already resolved shop ID.
 // Explicit projection prevents private owner/profile properties reaching the UI.
-export function buildStorefront(products, definitions, updatedAt = null) {
+export function buildStorefront(products, definitions, updatedAt = null, resolveRegion = regionForOrigin) {
   const regionMap = new Map(), shopMap = new Map();
   const definitionsById = new Map(definitions.map(shop => [shop.id, shop]));
   for (const product of [...products].sort((left, right) => compareIds(left.id, right.id))) {
     const definition = definitionsById.get(product.shopId);
     if (!definition || typeof product.id !== 'string' || !product.id) continue;
-    const template = regionForOrigin(product.origin);
+    const template = resolveRegion(product.origin);
     if (!regionMap.has(template.id)) regionMap.set(template.id, template);
     const region = regionMap.get(template.id);
     if (!shopMap.has(definition.id)) shopMap.set(definition.id, {
@@ -88,6 +149,11 @@ export function localStorefront(catalog = []) {
   const products = Array.isArray(catalog) ? catalog.filter(product => product?.status === 'published').map(product => ({
     id: product.id, origin: product.origin, image: product.image, shopId: LOCAL_SHOP_ID
   })) : [];
-  return buildStorefront(products, [{ id: LOCAL_SHOP_ID, name: '景泰好物示范店', procurementName: '示范采购员',
-    description: '本机演示店铺：集中展示当前已上架的模拟商品，演示从产区到店铺的浏览过程，不代表真实采购合作。' }]);
+  const result = buildStorefront(products, [{
+    id: LOCAL_SHOP_ID, name: '陇上鲜集示范店', procurementName: '示范采购员', regionLabel: '西北风物精选',
+    description: '本机演示店铺，汇集各产区上架的模拟商品。商品与采购资料仅供体验，不代表真实供货关系。'
+  }], null, localRegionForOrigin);
+  const shop = result.shops.find(item => item.id === LOCAL_SHOP_ID);
+  if (shop) shop.image = 'assets/cover-orchard.webp';
+  return result;
 }

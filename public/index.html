@@ -3,25 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#31553f">
-  <meta name="description" content="陇上鲜集：从甘肃景泰出发的特产小程序交互演示。模拟商品、模拟价格，不接支付。">
-  <title>陇上鲜集 · 小程序演示</title>
-  <link rel="stylesheet" href="styles.css?v=11">
-  <link rel="stylesheet" href="journey.css?v=11">
-  <link rel="stylesheet" href="buyer-mobile.css?v=11">
+  <meta name="theme-color" content="#f9f8f4">
+  <meta name="description" content="陇上鲜集，从甘肃景泰出发，探索西北鲜果、干果坚果、田间鲜蔬、五谷杂粮、厨房调味和风味小食。模拟商城，无真实交易。">
+  <title>陇上鲜集 · 西北特产</title>
+  <link rel="icon" href="assets/longshang.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/touch-icon.png">
+  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="journey.css?v=20">
+  <link rel="stylesheet" href="buyer-mobile.css?v=20">
+  <link rel="stylesheet" href="market.css?v=20">
+  <link rel="stylesheet" href="discovery.css?v=20">
 </head>
 <body>
   <div class="workspace">
-    <aside class="intro">
-      <a class="wordmark" href="#/home" aria-label="陇上鲜集首页"><span class="brand-symbol">陇</span><span>陇上鲜集<small>LONGSHANG FRESH</small></span></a>
-      <div class="intro-copy"><span class="eyebrow">从甘肃 · 景泰出发</span><h1>家乡的好东西，<br>值得被看见。</h1><p>田间的苹果，熟悉的滋味。<br>把一份朴实的新鲜，送到日常的餐桌。</p></div>
-      <div class="demo-guide"><div class="guide-title"><span class="live-dot"></span>小程序交互演示 <span>V1.0</span></div><p>认识家乡好物，体验从挑选到售后的流程。</p><ol><li><span>01</span>从首页发现产区好物</li><li><span>02</span>走进采购者的店铺</li><li><span>03</span>看详情，按店模拟下单</li><li><span>04</span>收藏、订单与售后服务</li></ol><button class="text-link" data-action="origin">去看看田间故事 <span>↗</span></button></div>
-      <a class="merchant-entry desktop-admin" href="admin.html#/dashboard">进入管理后台演示 <span>↗</span></a><p class="desktop-note">商品、货源、价格与图片均为演示内容。<br>无真实交易 · 无支付<br>云端模式登录后同步订单，本机模式仅本浏览器</p>
-    </aside>
-    <div class="device-wrap"><div class="device" id="device"><header class="mini-header"><button class="mini-brand" data-action="go-home"><span class="mini-logo">陇</span>陇上鲜集</button><span class="demo-label">演示版</span><button class="capsule" data-action="about" aria-label="查看演示说明"><span>•••</span><i></i><span>◉</span></button></header><div class="app-notice">模拟商品与价格 · 不产生真实交易</div><div id="catalog-sync" class="catalog-sync" role="status" aria-live="polite"></div><main id="app" tabindex="-1"><p class="page-footnote">正在读取商品资料…</p></main><nav class="tabbar" id="tabbar" aria-label="主导航"></nav></div><p class="device-caption">可以直接点击体验 · 手机打开会自动适配</p></div>
+    <header class="store-header">
+      <div class="store-bar">
+        <a class="store-brand" href="#/home" aria-label="陇上鲜集首页">
+          <img src="assets/longshang.svg" alt="" width="44" height="44">
+          <span>陇上鲜集<small>LONGSHANG FRESH</small></span>
+        </a>
+        <button class="mode-label" data-action="about" id="mode-label" aria-label="演示说明，模拟商品与价格，不产生真实交易">演示版</button>
+        <nav id="desktop-nav" class="desktop-nav" aria-label="逛商城">
+          <button data-action="navigate" data-route="home">首页</button>
+          <button data-action="navigate" data-route="specialties">特产馆</button>
+          <button data-action="navigate" data-route="regions">逛产区</button>
+          <button data-action="navigate" data-route="shops">采购者店铺</button>
+        </nav>
+        <form class="header-search" id="header-search" role="search">
+          <input type="search" id="header-query" aria-label="搜索特产、产区或店铺" name="keyword" maxlength="40" placeholder="搜特产、产区或店铺" autocomplete="off">
+          <button type="submit" aria-label="搜索"><svg height="20" width="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg></button>
+        </form>
+        <div id="store-actions" class="store-actions"></div>
+      </div>
+    </header>
+    <div id="catalog-sync" class="catalog-sync" role="status" aria-live="polite"></div>
+    <main id="app" tabindex="-1">
+      <p class="page-footnote">正在读取商品资料…</p>
+      <noscript>请在支持 JavaScript 的浏览器中打开陇上鲜集。</noscript>
+    </main>
+    <nav class="tabbar" id="tabbar" aria-label="主导航"></nav>
   </div>
   <div id="modal-root"></div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=20"></script>
 </body>
 </html>

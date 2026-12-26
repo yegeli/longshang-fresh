@@ -16,12 +16,16 @@ Object.defineProperty(globalThis, 'localStorage', {
 test.beforeEach(() => { failReads = false; failWrites = false; values.clear(); setCatalog(BASE_CATALOG); });
 test.after(() => { if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage); else delete globalThis.localStorage; });
 
-test('default catalog reads six published products and never resets unrelated user records', () => {
+test('local catalog includes every base product and 18 additional specialties without resetting user records', () => {
   values.set('longshang-demo-orders-v1', '["existing orders"]');
   values.set('longshang-demo-cart-v1', '["existing cart"]');
   const products = readCatalog();
   assert.equal(CATALOG_KEY, 'longshang-demo-catalog-v1');
-  assert.equal(products.length, 6);
+  assert.equal(BASE_CATALOG.length, 6);
+  assert.deepEqual(products.slice(0, 6), BASE_CATALOG.map(product => ({
+    ...product, image: `assets/${product.id}.webp`
+  })));
+  assert.equal(products.length, 24);
   assert.ok(products.every(product => product.status === 'published'));
   assert.equal(products[0].video, '');
   assert.equal(products[1].video, '');
@@ -60,7 +64,7 @@ test('new product template is editable, complete and draft until explicitly publ
   draft.variants[0].price = 2090;
   const product = saveProduct(draft);
   assert.equal(product.variants[0].price, 2090);
-  assert.equal(CATALOG.length, 7);
+  assert.equal(CATALOG.length, 25);
   assert.equal(quote('small', 1, 'gansu', product.id).total, null);
   setProductStatus(product.id, 'published');
   assert.equal(quote('small', 1, 'gansu', product.id).total, 2690);
@@ -125,6 +129,7 @@ test('unreadable or corrupt catalog throws without replacing persisted user data
 });
 
 test('media IDs persist while historical order image and amount snapshots remain unchanged', () => {
+  values.set(CATALOG_KEY, JSON.stringify(BASE_CATALOG));
   saveProduct({ id: 'jingtai-apple', imageMediaId: 'MEDIA-IMAGE-1', videoMediaId: 'MEDIA-VIDEO-1', videoTitle: '模拟上传视频', videoNote: '上传素材仅为模拟' });
   const order = createOrder({ productId: 'jingtai-apple', variant: 'small', quantity: 1, address: 'gansu' }, 'DEMO-MEDIA-OLD', '2026-10-31T08:00:00.000Z');
   saveProduct({ id: 'jingtai-apple', image: 'assets/pear.jpg', imageMediaId: 'MEDIA-IMAGE-2', variants: [{ id: 'small', price: 9999 }, { id: 'family', price: 9999 }] });

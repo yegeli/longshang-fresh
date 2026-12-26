@@ -3,14 +3,17 @@ import { icon, esc } from './ui.js';
 import { isCloudMode, getCloudState } from './cloud-client.js';
 import { imageFor } from './media-store.js';
 import { SPECIALTY_GUIDES, COLLECTIONS } from './specialty-content.js';
+import { CATEGORY_NAMES } from './regional-catalog.js';
+import { PRICE_ORDERS, PRICE_RANGES, cheapestAvailableVariant, filterSpecialties } from './discovery.js';
 import { getBuyerState, refreshBuyerState, mutateBuyerState, consumeBuyerOrder } from './buyer-state-store.js';
 
 const LIBRARY_KEY = 'longshang-demo-library-v1';
 const sku = row => `${row.productId}::${row.variant}`;
-const categoryLabels = {all:'全部特产',fruit:'水果鲜食',dried:'枸杞干货',vegetable:'田间蔬菜'};
+const defaultFilters = Object.freeze({ category: 'all', query: '', region: 'all', price: 'all', sort: 'default', inStock: false });
 export function createExperience(api) {
   let cart = [], library = {favorites:[],recent:[]}, cartMemoryOnly=false, libraryMemoryOnly=false;
-  let specialtyCategory='all', query='', sort='default', committing=false, lastProductPage='', displayedCartQuote=null;
+  const filters = { ...defaultFilters }, pages = { collections: 0, guides: 0 };
+  let committing=false, lastProductPage='', displayedCartQuote=null;
   let mutationBusy=false, buyerAccount='', buyerSnapshot=null, cleanupOrders=new Set();
   const buyerRead=api.getBuyerState||getBuyerState;
   const buyerRefresh=api.refreshBuyerState||refreshBuyerState;
@@ -82,7 +85,7 @@ export function createExperience(api) {
   async function mutateCloud(transform,message,{close=false,destination='cart'}={}){
     if(!cloudWritable(destination))return false;
     const account=accountId();mutationBusy=true;api.render(true);
-    try{await buyerMutate(transform);if(account!==accountId())throw new Error('登录账号已变化，请查看当前账号的购物资料。');applyBuyerState();if(close)api.closeModal();if(message)api.toast(message);return true;}
+    try{await buyerMutate(transform);if(account!==accountId())throw new Error('登录账号已变化，请查看当前账号的购物资料。');applyBuyerState();if(close)api.closeModal();if(message)api.toast(typeof message==='function'?message():message);return true;}
     catch(error){applyBuyerState();api.toast(error.message||'云端保存未确认，请重新读取后再试。');return false;}
     finally{mutationBusy=false;applyBuyerState();api.updateTabs();api.render(true);}
   }
@@ -110,14 +113,164 @@ export function createExperience(api) {
   }
   function empty(heading,body,route='specialties',label='去特产馆逛逛'){return `<div class="empty-orders"><div class="empty-illustration">${icon('box',52)}</div><h2>${heading}</h2><p>${body}</p><button class="primary" data-action="navigate" data-route="${route}">${label}</button></div>`;}
   function catalogCard(p){return api.productCard(p);}
-  function collectionCard(c){return `<button class="collection-card" data-action="navigate" data-route="collection/${c.id}"><img src="${c.image}" alt="${esc(c.title)}示意" loading="lazy"><span class="collection-shade"></span><span class="collection-label">${esc(c.subtitle)}</span><strong>${esc(c.title)}</strong><span class="collection-arrow">${icon('arrow',17)}</span></button>`;}
-  function decorateHome(html){const discoveries=`<section class="discovery-section"><div class="section-heading"><div><h2>换个方式，逛家乡</h2><p>按一顿饭、一份果盘，找到喜欢的味道</p></div><button class="text-link" data-action="navigate" data-route="specialties">特产馆 ${icon('arrow',13)}</button></div><div class="collection-strip">${COLLECTIONS.map(collectionCard).join('')}</div><button class="field-notes-entry" data-action="navigate" data-route="guide/jingtai-apple"><span>好物小课堂</span><div><h3>苹果不是越大越好，<br>先看清你买的规格。</h3><p>从果径、净重到包装，带你看懂商品页。</p></div>${icon('arrow',20)}</button></section>`;return html.replace('<div class="category-tabs catalog-tabs"',`${discoveries}<div class="category-tabs catalog-tabs"`);}
-  function specialties(){let visible=CATALOG.filter(p=>isProductAvailable(p)&&(specialtyCategory==='all'||p.category===specialtyCategory)&&(!query||[p.name,p.subtitle,p.summary,...p.tags].join(' ').includes(query)));if(sort==='price-asc')visible.sort((a,b)=>a.variants[0].price-b.variants[0].price);if(sort==='price-desc')visible.sort((a,b)=>b.variants[0].price-a.variants[0].price);return `<section class="specialties-page"><div class="museum-heading"><span class="eyebrow">TASTES OF HOME</span><h1>一方风物，<br>慢慢认识。</h1><p>先了解，再挑选。把家乡味道带回日常。</p><span class="museum-number">${String(CATALOG.filter(isProductAvailable).length).padStart(2,'0')}<small>款好物 / 模拟</small></span></div><form id="specialty-search" class="search-form"><span>${icon('search',18)}</span><input name="keyword" aria-label="搜索特产" placeholder="搜苹果、枸杞、家常食材…" value="${esc(query)}" maxlength="40" autocomplete="off"><button type="submit">搜索</button></form><div class="museum-categories" role="group" aria-label="特产分类">${Object.entries(categoryLabels).map(([id,label])=>`<button data-action="x-category" data-category="${id}" aria-pressed="${specialtyCategory===id}" class="${specialtyCategory===id?'active':''}">${label}</button>`).join('')}</div><div class="museum-toolbar"><div><strong>${query?`“${esc(query)}”`:'全部都是家乡味'}</strong><small>${visible.length} 款特产</small></div><select id="specialty-sort" aria-label="商品排序"><option value="default" ${sort==='default'?'selected':''}>推荐顺序</option><option value="price-asc" ${sort==='price-asc'?'selected':''}>模拟价从低到高</option><option value="price-desc" ${sort==='price-desc'?'selected':''}>模拟价从高到低</option></select></div>${query?'<button class="text-link" data-action="x-reset-search">清除搜索，看看全部</button>':''}${visible.length?`<div class="catalog-grid">${visible.map(catalogCard).join('')}</div>`:`<div class="empty-orders"><div class="empty-illustration">${icon('search',42)}</div><h2>没有找到这份味道</h2><p>换个关键词，或清除搜索查看全部特产。</p><button class="primary" data-action="x-reset-search">查看全部特产</button></div>`}<div class="museum-section"><div class="section-heading"><div><h2>按场景挑好物</h2><p>把选择变简单，每份日常都有风味</p></div></div><div class="scene-list">${COLLECTIONS.map(c=>`<button data-action="navigate" data-route="collection/${c.id}"><img src="${c.image}" alt="${esc(c.title)}示意"><span><small>${esc(c.subtitle)}</small><strong>${esc(c.title)}</strong><em>${c.productIds.map(getProduct).filter(isProductAvailable).length} 款可选好物</em></span>${icon('arrow',17)}</button>`).join('')}</div></div><div class="museum-section"><div class="section-heading"><div><h2>特产详情 · 好物指南</h2><p>怎么挑、怎么吃，也值得讲清楚</p></div></div><div class="guide-list">${SPECIALTY_GUIDES.map(g=>`<button data-action="navigate" data-route="guide/${g.id}"><span>${icon('book',19)}</span><div><small>${esc(g.kicker)}</small><h3>${esc(g.title)}</h3></div>${icon('arrow',15)}</button>`).join('')}</div></div><p class="page-footnote">先从景泰起步，其他产区待有真实货源后逐步加入。</p></section>`;}
-  function guide(id){const g=SPECIALTY_GUIDES.find(g=>g.id===id),p=getProduct(id);if(!g||!p)return api.title('特产详情','specialties')+empty('这份指南暂未收录','先看看特产馆中的六款好物。');return `${api.title('特产详情','specialties')}<article class="guide-page"><div class="guide-hero"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}示意"><span>好物指南 · 图片示意</span></div><div class="guide-body"><span class="eyebrow">${esc(g.kicker)}</span><h1>${esc(g.title)}</h1><p class="guide-intro">${esc(g.intro)}</p><div class="flavor-card">${icon('sun',22)}<div><span>先认识这一口</span><p>${esc(g.flavor)}</p></div></div><section class="guide-section"><span class="section-index">01</span><h2>怎么挑，才合适？</h2><ol class="selection-tips">${g.selectionTips.map((t,i)=>`<li><b>${i+1}</b><p>${esc(t)}</p></li>`).join('')}</ol></section><section class="guide-section"><span class="section-index">02</span><h2>家常吃法，不必复杂</h2><div class="recipe-grid">${g.uses.map(u=>`<div><span>${icon('bowl',22)}</span><h3>${esc(u.name)}</h3><p>${esc(u.description)}</p></div>`).join('')}</div></section><section class="guide-section"><span class="section-index">03</span><h2>挑选前，常问这些</h2><div class="guide-faq">${g.faq.map(f=>`<details><summary>${esc(f.q)}<span>+</span></summary><p>${esc(f.a)}</p></details>`).join('')}</div></section><section class="guide-section"><h2>也适合放进这份日常</h2><div class="catalog-grid">${g.pairingIds.map(getProduct).filter(isProductAvailable).map(catalogCard).join('')}</div></section><p class="page-footnote">${esc(g.notes)}</p></div></article><div class="guide-purchase"><div><strong>${esc(p.name)}</strong><span>查看规格、介绍与模拟价格</span></div><button class="primary" data-action="view-product" data-product="${p.id}">去看商品 ${icon('arrow',14)}</button></div>`;}
-  function collection(id){const c=COLLECTIONS.find(c=>c.id===id);if(!c)return api.title('好物专题','specialties')+empty('这份专题暂未收录','可以先去特产馆看看。');return `${api.title('好物专题','specialties')}<section class="collection-page"><div class="collection-hero"><img src="${c.image}" alt="${esc(c.title)}示意"><div></div><span>${esc(c.subtitle)}</span><h1>${esc(c.title)}</h1></div><div class="collection-body"><p class="body-copy">${esc(c.description)}</p><p class="collection-note">自由搭配，按商品单独选规格；没有预设礼盒或套餐优惠。</p><div class="catalog-grid">${c.productIds.map(getProduct).filter(isProductAvailable).map(catalogCard).join('')}</div><div class="collection-help"><h3>喜欢的先收藏，想买的放进购物车。</h3><p>可以把不同好物一起挑好，再进入购物车核对规格和金额。</p><button class="secondary" data-action="navigate" data-route="cart">去购物车 ${icon('arrow',14)}</button></div></div></section>`;}
-  function detailExtras(p){const g=SPECIALTY_GUIDES.find(g=>g.id===p.id);if(!g)return '';return `<section class="surface product-guide-teaser"><div class="section-line"><h2>不只看规格，也看怎么选</h2><span>${icon('book',19)}</span></div><p class="body-copy">${esc(g.flavor)}</p><div class="detail-tip"><span>挑选小提示</span><p>${esc(g.selectionTips[0])}</p></div><div class="recipe-mini">${g.uses.map(u=>`<div><strong>${esc(u.name)}</strong><p>${esc(u.description)}</p></div>`).join('')}</div><button class="text-link" data-action="navigate" data-route="guide/${p.id}">查看完整特产详情 · 挑选与吃法 ${icon('arrow',14)}</button></section>`;}
+  function collectionItems(c) {
+    const products = c.productIds.map(getProduct).filter(isProductAvailable);
+    return { products, cover: products.find(p => p.image === c.image) || products[0] };
+  }
+  function collectionCard(c){const {cover}=collectionItems(c);if(!cover)return '';return `<button class="collection-card" data-action="navigate" data-route="collection/${c.id}"><img src="${esc(imageFor(cover))}" alt="${esc(c.title)}示意" loading="lazy"><span class="collection-shade"></span><span class="collection-label">${esc(c.subtitle)}</span><strong>${esc(c.title)}</strong><span class="collection-arrow">${icon('arrow',17)}</span></button>`;}
+  function decorateHome(html){const discoveries=`<section class="discovery-section"><div class="section-heading"><div><h2>换个方式，逛家乡</h2><p>按一顿饭、一份果盘，找到喜欢的味道</p></div><button class="text-link" data-action="navigate" data-route="specialties">特产馆 ${icon('arrow',13)}</button></div><div class="collection-strip">${COLLECTIONS.map(collectionCard).join('')}</div>${isProductAvailable(getProduct('jingtai-apple')) ? `<button class="field-notes-entry" data-action="navigate" data-route="guide/jingtai-apple"><span>好物小课堂</span><div><h3>苹果不是越大越好，<br>先看清你买的规格。</h3><p>从果径、净重到包装，带你看懂商品页。</p></div>${icon('arrow',20)}</button>` : ''}</section>`;return html.replace('<div class="category-tabs catalog-tabs"',`${discoveries}<div class="category-tabs catalog-tabs"`);}
+  function specialtyPath() {
+    return filters.category === 'all' ? 'specialties' : 'specialties/' + filters.category;
+  }
+
+  function resetPages() {
+    pages.collections = pages.guides = 0;
+  }
+
+  function applyFilters(next, control) {
+    // A picker can be changed before the shopper presses the search button.
+    // Keep the text already typed into the search field on that re-render.
+    const keyword = control?.form?.elements?.namedItem('keyword')?.value;
+    if (typeof keyword === 'string') filters.query = keyword.trim().slice(0, 40);
+    Object.assign(filters, next);
+    resetPages();
+    if ('category' in next) {
+      api.nav(specialtyPath());
+    } else {
+      api.render(true);
+      if (control?.id) control.ownerDocument?.getElementById(control.id)?.focus({ preventScroll: true });
+    }
+  }
+
+  function specialtySelect(id, label, selected, options, disabled = false) {
+    return `<label class="discover-select ${'all' === selected || 'default' === selected ? '' : 'is-filtered'}">
+      <select id="specialty-${id}" aria-label="${esc(label)}" ${disabled ? 'disabled' : ''}>
+        ${options.map(([value, text]) => `<option value="${esc(value)}"${selected === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}
+      </select>${icon('arrow', 15)}
+    </label>`;
+  }
+
+  function specialtyShelf(key, title, entries, card) {
+    if (!entries.length) return '';
+    const count = Math.ceil(entries.length / 4);
+    const page = pages[key] = Math.max(0, Math.min(count - 1, pages[key]));
+    return `<section class="discover-shelf" id="specialty-${key}">
+      <div class="discover-shelf-heading"><h2>${title}</h2>
+        ${count <= 1 ? '' : `<div class="discover-pager" role="group" aria-label="${title}翻页">
+          <button aria-label="上一页${title}" data-action="x-discovery-page" data-list="${key}" data-delta="-1" ${page === 0 ? 'disabled' : ''}>${icon('back', 16)}</button>
+          <span role="status">${page + 1} / ${count}</span>
+          <button aria-label="下一页${title}" data-action="x-discovery-page" data-list="${key}" data-delta="1" ${page === count - 1 ? 'disabled' : ''}>${icon('arrow', 16)}</button>
+        </div>`}
+      </div><div class="discover-stories">${entries.slice(page * 4, (page + 1) * 4).map(card).join('')}</div>
+    </section>`;
+  }
+
+  function relatedReading(visible) {
+    const matches = new Set(visible.map(item => item.id));
+    const collections = COLLECTIONS.filter(c => c.productIds.some(id => matches.has(id)));
+    const guides = SPECIALTY_GUIDES.filter(g => matches.has(g.id));
+    return specialtyShelf('collections', '按场景挑好物', collections, c => {
+      const { products, cover } = collectionItems(c);
+      return `<button data-action="navigate" data-route="collection/${esc(c.id)}">
+        <img src="${esc(imageFor(cover))}" alt="" loading="lazy"><span><small>${products.length} 款好物</small><strong>${esc(c.title)}</strong></span>${icon('arrow', 16)}
+      </button>`;
+    }) + specialtyShelf('guides', '挑选与吃法', guides, g => `<button data-action="navigate" data-route="guide/${esc(g.id)}">
+      <span class="discover-guide-icon">${icon('book', 21)}</span><span><small>${esc(g.kicker)}</small><strong>${esc(g.title)}</strong></span>${icon('arrow', 16)}
+    </button>`);
+  }
+
+  function specialties(id = 'all') {
+    const categories = { all: '全部特产', ...CATEGORY_NAMES };
+    const shortLabels = { all: '全部', fruit: '鲜果', dried: '干果', vegetable: '鲜蔬', grain: '杂粮', pantry: '调味', snack: '小食' };
+    const category = Object.hasOwn(categories, id) ? id : 'all';
+    if (filters.category !== category) resetPages();
+    filters.category = category;
+    const { query, region, price, sort, inStock } = filters;
+    const catalog = CATALOG.filter(isProductAvailable);
+    const published = new Set(catalog.map(product => product.id));
+    const directory = api.getStorefrontState();
+    const ready = directory.ready && !directory.error;
+    const regions = ready ? directory.regions.filter(area => !area.preview && area.productIds.some(pid => published.has(pid))) : [];
+    const areas = [['all', ready ? '全部产区' : '产区加载中'], ...regions.map(area => [area.id, area.name])];
+    const missingRegion = region !== 'all' && !regions.some(area => area.id === region);
+    if (missingRegion) areas.push([region, ready ? '所选产区暂无商品' : '所选产区待读取']);
+    if (directory.error) areas[0][1] = '产区不可用';
+    const visible = filterSpecialties(catalog, filters, api.availability, regions);
+    const reading = relatedReading(visible);
+    const filtered = category !== 'all' || query || region !== 'all' || price !== 'all' || sort !== 'default' || inStock;
+    const retry = '<button type="button" class="text-link" data-action="refresh-cloud">重新读取</button>';
+    return `<section class="specialties-page discovery">
+      <form id="specialty-search" role="search" aria-label="特产馆筛选">
+        <header class="discover-heading">
+          <div><h1>特产馆</h1><p>${new Set(catalog.map(item => item.category)).size} 个品类${regions.length ? ' · ' + regions.length + ' 个产区' : ''}</p></div>
+          <div class="discover-search">
+            ${icon('search', 20)}
+            <input name="keyword" aria-label="搜索特产" type="search" placeholder="搜特产、产地或口味" value="${esc(query)}" maxlength="40" autocomplete="off" enterkeyhint="search">
+            <button type="submit">搜索</button>
+          </div>
+        </header>
+        <div class="discover-categories" role="group" aria-label="特产分类">
+          ${Object.entries(categories).map(([key, label]) => `<button type="button" data-action="x-category" data-category="${key}" aria-pressed="${category === key}" aria-label="${esc(label)}">
+            <span>${esc(label)}</span><span>${esc(shortLabels[key])}</span>
+          </button>`).join('')}
+        </div>
+        <div class="discover-filters">
+          ${specialtySelect('region', '选择产区', region, areas, !ready || !regions.length)}
+          ${specialtySelect('price', '按有货规格最低价筛选', price, Object.entries(PRICE_RANGES))}
+          <label class="discover-stock"><input type="checkbox" id="specialty-stock" ${inStock ? 'checked' : ''}>只看有货</label>
+          ${specialtySelect('sort', '商品排序', sort, Object.entries(PRICE_ORDERS))}
+        </div>
+        ${directory.error ? `<div class="discover-warning" role="status">暂时无法按产区筛选。${retry}</div>` : ''}
+        <div class="discover-summary">
+          <div role="status"><strong>${visible.length}</strong> 款特产</div>
+          ${query ? `<button type="button" class="discover-keyword" data-action="x-clear-search" aria-label="清除关键词${esc(query)}"><span>${esc(query)}</span>${icon('close', 15)}</button>` : ''}
+          ${filtered ? '<button class="discover-clear" type="button" data-action="x-reset-search">重置筛选</button>'
+            : reading ? `<button class="discover-clear" type="button" data-action="jump" data-section="specialty-reading">搭配与吃法 ${icon('arrow', 14)}</button>` : ''}
+        </div>
+        ${price !== 'all' || sort !== 'default' ? '<p class="discover-note">价格按有货规格中的最低价计算，不含运费。</p>' : ''}
+      </form>
+      ${visible.length ? `<div class="catalog-grid">${visible.map(catalogCard).join('')}</div>` +
+        (reading ? `<div id="specialty-reading">${reading}</div><button class="discover-back" data-action="jump" data-section="specialty-search">返回筛选 ${icon('back', 15)}</button>` : '')
+        : `<div class="discover-empty">${icon('search', 38)}
+          <h2>${!catalog.length ? '暂时没有上架商品' : missingRegion ? '所选产区暂时没有可选的特产' : '没有符合条件的特产'}</h2>
+          ${catalog.length ? '<p>试试换个关键词，或放宽价格和产区限制。</p><button class="primary" data-action="x-reset-search">查看全部特产</button>' : retry}
+        </div>`}
+      <p class="page-footnote">商品、产地与价格均为模拟资料，图片仅供示意。</p>
+    </section>`;
+  }
+  function guide(id){const g=SPECIALTY_GUIDES.find(g=>g.id===id),p=getProduct(id);if(!g||!isProductAvailable(p))return api.title('特产详情',specialtyPath())+empty('这份指南暂未收录','可以先看看其他商品的挑选与吃法。');return `${api.title('特产详情',specialtyPath())}<article class="guide-page"><div class="guide-hero"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}示意"><span>好物指南 · 图片示意</span></div><div class="guide-body"><span class="eyebrow">${esc(g.kicker)}</span><h1>${esc(g.title)}</h1><p class="guide-intro">${esc(g.intro)}</p><div class="flavor-card">${icon('sun',22)}<div><span>先认识这一口</span><p>${esc(g.flavor)}</p></div></div><section class="guide-section"><span class="section-index">01</span><h2>怎么挑，才合适？</h2><ol class="selection-tips">${g.selectionTips.map((t,i)=>`<li><b>${i+1}</b><p>${esc(t)}</p></li>`).join('')}</ol></section><section class="guide-section"><span class="section-index">02</span><h2>家常吃法，不必复杂</h2><div class="recipe-grid">${g.uses.map(u=>`<div><span>${icon('bowl',22)}</span><h3>${esc(u.name)}</h3><p>${esc(u.description)}</p></div>`).join('')}</div></section><section class="guide-section"><span class="section-index">03</span><h2>挑选前，常问这些</h2><div class="guide-faq">${g.faq.map(f=>`<details><summary>${esc(f.q)}<span>+</span></summary><p>${esc(f.a)}</p></details>`).join('')}</div></section><section class="guide-section"><h2>也适合放进这份日常</h2><div class="catalog-grid">${g.pairingIds.map(getProduct).filter(isProductAvailable).map(catalogCard).join('')}</div></section><p class="page-footnote">${esc(g.notes)}</p></div></article><div class="guide-purchase"><div><strong>${esc(p.name)}</strong><span>查看规格、介绍与模拟价格</span></div><button class="primary" data-action="view-product" data-product="${p.id}">去看商品 ${icon('arrow',14)}</button></div>`;}
+  function collection(id) {
+    const c = COLLECTIONS.find(item => item.id === id);
+    const { products, cover } = c ? collectionItems(c) : {};
+    const title = api.title('好物专题', specialtyPath());
+    if (!cover) return title + empty('这份专题暂未收录', '可以先去特产馆看看。');
+    return `${title}<section class="collection-page">
+      <div class="collection-hero"><img src="${esc(imageFor(cover))}" alt="${esc(c.title)}示意"><div></div><span>${esc(c.subtitle)}</span><h1>${esc(c.title)}</h1></div>
+      <div class="collection-body">
+        <p class="body-copy">${esc(c.description)}</p>
+        <p class="collection-note">自由搭配，按商品单独选规格；没有预设礼盒或套餐优惠。</p>
+        <div class="catalog-grid">${products.map(catalogCard).join('')}</div>
+        <div class="collection-help"><h3>喜欢的先收藏，想买的放进购物车。</h3><p>可以把不同好物一起挑好，再进入购物车核对规格和金额。</p>
+          <button class="secondary" data-action="navigate" data-route="cart">去购物车 ${icon('arrow', 14)}</button>
+        </div>
+      </div>
+    </section>`;
+  }
+  function detailExtras(p){const g=SPECIALTY_GUIDES.find(g=>g.id===p.id);if(!g||!isProductAvailable(p))return '';return `<section class="surface product-guide-teaser"><div class="section-line"><h2>不只看规格，也看怎么选</h2><span>${icon('book',19)}</span></div><p class="body-copy">${esc(g.flavor)}</p><div class="detail-tip"><span>挑选小提示</span><p>${esc(g.selectionTips[0])}</p></div><div class="recipe-mini">${g.uses.map(u=>`<div><strong>${esc(u.name)}</strong><p>${esc(u.description)}</p></div>`).join('')}</div><button class="text-link" data-action="navigate" data-route="guide/${p.id}">查看完整特产详情 · 挑选与吃法 ${icon('arrow',14)}</button></section>`;}
   function favoriteButton(p){return `<button class="service-button favorite-button ${favorite(p.id)?'is-favorite':''}" data-action="x-favorite" data-product="${esc(p.id)}" ${mutationBusy?'disabled':''} aria-pressed="${favorite(p.id)}" aria-label="${favorite(p.id)?'取消收藏':'收藏'}${esc(p.name)}">${icon('heart')}<span>${favorite(p.id)?'已收藏':'收藏'}</span></button>`;}
-  function productBar(p,x){const stock=api.availability(p,x.variant.id,x.quantity),busy=mutationBusy||(isCloudMode()&&!!accountId()&&(!buyerSnapshot?.ready||buyerSnapshot.accountId!==accountId()));return `<div class="purchase-bar product-v3-bar"><button class="service-button" data-action="navigate" data-route="cart" aria-label="查看购物车">${icon('cart')}<span>购物车</span></button>${favoriteButton(p)}<button class="secondary add-cart-button" data-action="x-add-cart" ${stock.available&&!busy?'':'disabled'}>${busy?'正在同步':'加入购物车'}</button><button class="primary" data-action="checkout" ${stock.available?'':'disabled'}>${stock.available?'立即选购':isProductAvailable(p)?'暂不可选购':'暂未上架'}</button></div>`;}
+  function productBar(p, x) {
+    const stock = api.availability(p, x.variant.id, x.quantity);
+    const busy = mutationBusy || (isCloudMode() && !!accountId() && (!buyerSnapshot?.ready || buyerSnapshot.accountId !== accountId()));
+    const count = cart.reduce((sum, row) => sum + row.quantity, 0);
+    return `<div class="purchase-bar product-v3-bar">
+      <button class="service-button detail-cart-link" data-action="navigate" data-route="cart" aria-label="查看购物车">
+        ${icon('cart')}<span>购物车</span>${count ? `<b class="detail-cart-count">${count > 99 ? '99+' : count}</b>` : ''}
+      </button>
+      ${favoriteButton(p)}
+      <button class="secondary add-cart-button" data-action="x-add-cart" ${stock.available && !busy ? '' : 'disabled'}>${busy ? '正在同步' : '加入购物车'}</button>
+      <button class="primary" data-action="checkout" ${stock.available ? '' : 'disabled'}>${stock.available ? '立即选购' : isProductAvailable(p) ? '暂不可选购' : '暂未上架'}</button>
+    </div>`;
+  }
   function mine(){
     if(isCloudMode())applyBuyerState();
     const orders=api.getOrders(),user=getCloudState().session?.user;
@@ -163,17 +316,112 @@ export function createExperience(api) {
     for(const row of cart){const shop=productShop(row.productId),key=shop?.id||'unavailable';if(!groups.has(key))groups.set(key,{shop,rows:[]});groups.get(key).rows.push(row);}
     return [...groups.values()];
   }
-  function cartItem(row){
-    const p=getProduct(row.productId),v=p?.variants.find(variant=>variant.id===row.variant),disabled=mutationBusy?'disabled':'';
-    if(!p||!v)return `<article class="cart-item cart-item-unavailable"><label class="cart-check"><input type="checkbox" data-cart-select="${esc(sku(row))}" ${row.selected?'checked':''} ${disabled} aria-label="选择暂不可用的商品"></label><span class="cart-item-placeholder">${icon('box',28)}</span><div class="cart-item-copy"><h2>商品暂不可用</h2><p>原记录仍保留，可稍后刷新或移除。</p><span>${row.quantity} 份</span><button class="cart-remove" data-action="x-cart-remove" data-key="${esc(sku(row))}" ${disabled}>移除</button></div></article>`;
-    return `<article class="cart-item"><label class="cart-check"><input type="checkbox" data-cart-select="${esc(sku(row))}" ${row.selected?'checked':''} ${disabled} aria-label="选择${esc(p.name)}${esc(v.label)}"></label><button class="cart-item-image" data-action="view-product" data-product="${esc(p.id)}" aria-label="查看${esc(p.name)}"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}示意"></button><div class="cart-item-copy"><h2>${esc(p.name)}</h2>${!isProductAvailable(p)?'<span class="unavailable-label">暂未上架，请取消勾选或移除</span>':''}<p>${esc(v.label)} · ${esc(v.weight)}</p>${isCloudMode()?`<p class="cart-stock">${esc(api.availability(p,v.id,row.quantity).message)}</p>`:''}<strong>¥${money(v.price)} <small>模拟单价</small></strong><div class="cart-item-controls"><div class="stepper"><button data-action="x-cart-quantity" data-key="${esc(sku(row))}" data-delta="-1" aria-label="减少${esc(p.name)}${esc(v.label)}" ${row.quantity<=1||mutationBusy?'disabled':''}>−</button><span>${row.quantity}</span><button data-action="x-cart-quantity" data-key="${esc(sku(row))}" data-delta="1" aria-label="增加${esc(p.name)}${esc(v.label)}" ${row.quantity>=10||mutationBusy?'disabled':''}>+</button></div><button class="cart-remove" data-action="x-cart-remove" data-key="${esc(sku(row))}" ${disabled}>移除</button></div></div></article>`;
+  function cartItem(row) {
+    const product = getProduct(row.productId);
+    const variant = product?.variants.find(option => option.id === row.variant);
+    const key = esc(sku(row)), disabled = mutationBusy ? 'disabled' : '';
+    const name = product && variant ? esc(product.name + variant.label) : '暂不可用的商品';
+    const check = `<label class="cart-check"><input type="checkbox" data-cart-select="${key}" ${row.selected ? 'checked' : ''} ${disabled} aria-label="选择${name}"></label>`;
+    const remove = `<button class="cart-remove" data-action="x-cart-remove" data-key="${key}" ${disabled} aria-label="移除${name}">移除</button>`;
+    if (!product || !variant) {
+      return `<article class="cart-item cart-item-unavailable">
+        ${check}<span class="cart-item-placeholder">${icon('box', 28)}</span>
+        <div class="cart-item-copy"><h2>商品暂不可用</h2><p>原记录仍保留，可稍后刷新或移除。</p></div>
+        <div class="cart-item-controls"><span>${row.quantity} 份</span>${remove}</div>
+      </article>`;
+    }
+    const canIncrease = !mutationBusy && row.quantity < 10 && isProductAvailable(product)
+      && api.availability(product, variant.id, row.quantity + 1).available;
+    const stock = isCloudMode() ? api.availability(product, variant.id, row.quantity) : null;
+    return `<article class="cart-item">
+      ${check}
+      <button class="cart-item-image" data-action="view-product" data-product="${esc(product.id)}" aria-label="查看${esc(product.name)}">
+        <img src="${esc(imageFor(product))}" alt="${esc(product.name)}示意">
+      </button>
+      <div class="cart-item-copy">
+        <h2>${esc(product.name)}</h2>
+        <p>${esc(variant.label)} · ${esc(variant.weight)}</p>
+        ${!isProductAvailable(product) ? '<span class="unavailable-label">暂未上架，请取消勾选或移除</span>'
+          : stock ? `<p class="cart-stock">${esc(stock.message)}</p>` : ''}
+        <strong>¥${money(variant.price)} <small>模拟单价</small></strong>
+      </div>
+      <div class="cart-item-controls">
+        <div class="stepper">
+          <button data-action="x-cart-quantity" data-key="${key}" data-delta="-1" aria-label="减少${name}" ${row.quantity <= 1 || mutationBusy ? 'disabled' : ''}>−</button>
+          <span>${row.quantity}</span>
+          <button data-action="x-cart-quantity" data-key="${key}" data-delta="1" aria-label="增加${name}" ${canIncrease ? '' : 'disabled'}>+</button>
+        </div>
+        ${remove}
+      </div>
+    </article>`;
   }
-  function cartPage(){
-    readCart();const gate=buyerGate('购物车');if(gate)return gate;
-    const chosen=cart.filter(row=>row.selected),amount=quoteCart(cart,api.selection.address),all=cart.length>0&&chosen.length===cart.length;
-    const ownership=checkoutShop(chosen),stockReady=chosen.every(row=>getProduct(row.productId)&&api.availability(getProduct(row.productId),row.variant,row.quantity).available);
-    const groups=cartGroups().map(({shop,rows})=>`<section class="cart-shop-group"><div class="cart-shop">${shop?`<button class="cart-shop-link" data-action="navigate" data-route="shop/${esc(shop.id)}">${icon('leaf',18)}<span>${esc(shop.name)}</span>${icon('arrow',14)}</button><div class="cart-shop-actions"><button class="text-link" data-action="x-select-shop" data-shop="${esc(shop.id)}" ${mutationBusy?'disabled':''}>只选这家</button></div>`:`<span>${icon('box',18)} 店铺资料暂缺</span>`}</div><div class="cart-list">${rows.map(cartItem).join('')}</div></section>`).join('');
-    return `<section class="cart-page">${buyerNotice()}<div class="cart-heading"><span class="eyebrow">YOUR MARKET BASKET</span><h1>把喜欢的，<br>装进这一篮。</h1><p>${cart.length?`已放入 ${cart.length} 个规格，按采购者分别确认下单。`:'从一份家乡好物，开始今天的挑选。'}</p></div>${cart.length?`<div class="cart-shop"><span>按采购者店铺分组</span><button class="text-link" data-action="x-toggle-all" ${mutationBusy?'disabled':''}>${all?'取消全选':'全选商品'}</button></div>${chosen.length&&!ownership.valid?`<p class="cart-shop-warning" role="status">${esc(ownership.error)}</p>`:''}${groups}<div class="cart-explainer">${icon('truck',18)}<p>同一家采购者的好物合为一笔模拟订单，运费计算一次。<br>不同店铺请分开结算；每个规格最多10份，未选商品继续保留。</p></div>`:empty('购物车还是空的','打开商品选择规格后，点击“加入购物车”。')}<div class="cart-recommend"><div class="section-heading"><div><h2>再带一份家乡味</h2><p>这些也可以一起挑选</p></div></div><div class="catalog-grid">${CATALOG.filter(p=>isProductAvailable(p)&&!cart.some(row=>row.productId===p.id)).slice(0,2).map(catalogCard).join('')}</div></div></section>${cart.length?`<div class="cart-total-bar"><label><input type="checkbox" data-cart-all ${mutationBusy?'disabled':''} ${all?'checked':''}>全选</label><div><small>已选 ${amount.quantity} 份 · 不含运费</small><strong>¥${money(amount.subtotal)}</strong></div><button class="primary" data-action="x-cart-checkout" ${chosen.length&&amount.available&&stockReady&&ownership.valid&&!mutationBusy&&!cleanupOrders.size?'':'disabled'}>去结算 (${chosen.length})</button></div>`:''}`;
+  function cartRecommendations(ownership) {
+    const included = new Set(cart.map(row => row.productId));
+    const candidates = CATALOG.filter(p => isProductAvailable(p) && !included.has(p.id)
+      && (!ownership.valid || productShop(p.id)?.id === ownership.shop.id)
+      && p.variants.some(v => api.availability(p, v.id, 1).available));
+    const available = new Map(candidates.map(p => [p.id, p]));
+    const complements = SPECIALTY_GUIDES.filter(g => included.has(g.id)).flatMap(g => g.pairingIds);
+    const varied = new Map();
+    for (const p of candidates) {
+      if (!varied.has(p.category)) varied.set(p.category, p.id);
+    }
+    const ids = new Set([...complements, ...library.favorites, ...library.recent, ...varied.values(), ...available.keys()]);
+    const suggestions = [...ids].map(id => available.get(id)).filter(Boolean).slice(0, 4);
+    if (!suggestions.length) return '';
+    const heading = ownership.valid ? '同店还可以挑' : cart.length ? '再逛逛其他好物' : '从这些好物开始';
+    return `<div class="cart-recommend">
+      <div class="section-heading"><h2>${heading}</h2>
+        <button class="text-link" data-action="navigate" data-route="specialties">全部特产 ${icon('arrow', 14)}</button>
+      </div><div class="catalog-grid">${suggestions.map(catalogCard).join('')}</div>
+    </div>`;
+  }
+
+  function cartPage() {
+    readCart();
+    const gate = buyerGate('购物车');
+    if (gate) return gate;
+    const chosen = cart.filter(row => row.selected);
+    const amount = quoteCart(cart, api.selection.address);
+    const all = cart.length > 0 && chosen.length === cart.length;
+    const ownership = checkoutShop(chosen);
+    const stockReady = chosen.every(row => getProduct(row.productId) && api.availability(getProduct(row.productId), row.variant, row.quantity).available);
+    const canCheckout = amount.available && amount.total !== null && stockReady && ownership.valid && !mutationBusy && !cleanupOrders.size;
+    const byShop = cartGroups();
+    const groups = byShop.map(({ shop, rows }) => `<section class="cart-shop-group">
+      <div class="cart-shop">${shop ? `<button class="cart-shop-link" data-action="navigate" data-route="shop/${esc(shop.id)}">${icon('leaf', 18)}<span>${esc(shop.name)}</span>${icon('arrow', 14)}</button>
+        ${byShop.length > 1 ? `<div class="cart-shop-actions"><button class="text-link" data-action="x-select-shop" data-shop="${esc(shop.id)}" ${mutationBusy ? 'disabled' : ''}>只选这家</button></div>` : ''}`
+        : `<span>${icon('box', 18)} 店铺资料暂缺</span>`}</div>
+      <div class="cart-list">${rows.map(cartItem).join('')}</div>
+    </section>`).join('');
+    const warning = !ownership.valid ? ownership.error : !stockReady || !amount.available ? '选中商品暂时缺货或已下架，请调整数量或取消勾选。' : '';
+    const estimate = warning ? '' : `<button class="cart-estimate" data-action="address">
+      ${icon('truck', 21)}<span>
+        <strong>${amount.total === null ? '请选择支持配送的示例地区' : `预计合计 ¥${money(amount.total)}`}</strong>
+        <small>${esc(amount.address.label)} · ${amount.shipping === null ? '运费待确认' : `含模拟运费 ¥${money(amount.shipping)}`}</small>
+      </span><span>换地区 ${icon('arrow', 14)}</span></button>`;
+    return `<section class="cart-page">
+      ${buyerNotice()}
+      <div class="cart-heading shopping-summary">
+        <h1>购物车</h1>
+        ${cart.length ? `<span>共 ${cart.reduce((total, row) => total + row.quantity, 0)} 份</span>
+          <button class="text-link" data-action="x-toggle-all" ${mutationBusy ? 'disabled' : ''}>${all ? '取消全选' : '全选商品'}</button>` : ''}
+      </div>
+      ${cart.length ? `
+        ${chosen.length && warning ? `<p class="cart-shop-warning" role="status">${esc(warning)}</p>` : ''}
+        ${groups}${estimate}
+        <div class="cart-explainer">${icon('box', 18)}<p>同店商品合并下单，运费只算一次。${byShop.length > 1 ? '不同店铺请分开结算。' : ''}每个规格最多 10 份，未选商品会继续保留。</p></div>`
+        : `<div class="cart-empty">
+            <span>${icon('cart', 36)}</span>
+            <div><h2>购物车还是空的</h2><p>点商品卡片上的加号，或打开详情选择规格。</p></div>
+            <button class="primary" data-action="navigate" data-route="specialties">去特产馆逛逛 ${icon('arrow', 16)}</button>
+          </div>`}
+      ${cartRecommendations(ownership)}
+    </section>${cart.length ? `<div class="cart-total-bar">
+      <label><input type="checkbox" data-cart-all ${mutationBusy ? 'disabled' : ''} ${all ? 'checked' : ''}>全选</label>
+      <div><small>已选 ${amount.quantity} 份 · 不含运费</small><strong>¥${money(amount.subtotal)}</strong></div>
+      <button class="primary" data-action="x-cart-checkout" ${canCheckout ? '' : 'disabled'}>${amount.shipping === null ? '暂不配送' : `去结算 (${amount.quantity})`}</button>
+    </div>` : ''}`;
   }
   function cartCheckout(){
     readCart();const gate=buyerGate('购物车');if(gate)return api.title('确认模拟订单','cart')+gate;
@@ -187,8 +435,29 @@ export function createExperience(api) {
   }
   const routes={specialties,guide,collection,mine,preferences,cart:cartPage,'cart-checkout':cartCheckout,favorites:()=>savedPage('favorites'),history:()=>savedPage('history')};
   async function handleClick(d,button){switch(d.action){
-    case 'x-category':specialtyCategory=d.category;api.render();return true;
-    case 'x-reset-search':query='';specialtyCategory='all';sort='default';api.render();return true;
+    case 'navigate':
+      // A new home shortcut starts a new search. Back from a detail page
+      // intentionally leaves the shopper's filters and position intact.
+      if (currentPage() === 'home' && /^specialties(?:\/|$)/.test(d.route)) {
+        Object.assign(filters, defaultFilters);
+        resetPages();
+      }
+      return false;
+    case 'x-category':
+      if (d.category === 'all' || Object.hasOwn(CATEGORY_NAMES, d.category)) applyFilters({ category: d.category }, button);
+      return true;
+    case 'x-clear-search': applyFilters({ query: '' }); return true;
+    case 'x-discovery-page': {
+      const delta = Number(d.delta);
+      if (!Object.hasOwn(pages, d.list) || ![-1, 1].includes(delta)) return true;
+      pages[d.list] += delta;
+      api.render(true);
+      const selectors = button?.ownerDocument?.getElementById('specialty-' + d.list);
+      const next = selectors?.querySelector('[data-delta="' + delta + '"]:enabled') || selectors?.querySelector('[data-delta]:enabled');
+      next?.focus({ preventScroll: true });
+      return true;
+    }
+    case 'x-reset-search': applyFilters(defaultFilters); return true;
     case 'x-refresh-buyer':
       if(api.refreshBuyerShopping)await api.refreshBuyerShopping();else{await refresh({manual:true});api.render(true);api.updateTabs();}
       return true;
@@ -204,20 +473,71 @@ export function createExperience(api) {
       if(isCloudMode()){await mutateCloud(draft=>{draft.recent=[];},'浏览足迹已清空',{close:true,destination:'history'});return true;}
       readLibrary();library.recent=[];saveLibrary();api.closeModal();api.render();return true;
     case 'x-orders':api.openOrders(d.filter);return true;
-    case 'x-add-cart':{
-      readCart();const s={...api.selection},p=getProduct(s.productId);
-      if(!p||!isProductAvailable(p)||!p.variants.some(variant=>variant.id===s.variant)){api.toast('这款商品或规格暂不可用，请重新选择。');return true;}
-      const old=cart.find(row=>row.productId===s.productId&&row.variant===s.variant),capped=(old?.quantity||0)+s.quantity>10;
-      const stock=api.availability(p,s.variant,Math.min(10,(old?.quantity||0)+s.quantity));if(!stock.available){api.toast(stock.message);return true;}
-      if(isCloudMode()){
-        await mutateCloud(draft=>{
-          const row=draft.cart.find(row=>row.productId===s.productId&&row.variant===s.variant);
-          const quantity=Math.min(10,(row?.quantity||0)+s.quantity),latest=api.availability(p,s.variant,quantity);
-          if(!latest.available)throw new Error(latest.message);
-          if(row){row.quantity=quantity;row.selected=true;}else{if(draft.cart.length>=12)throw new Error('购物车最多保留12种规格');draft.cart.push({productId:s.productId,variant:s.variant,quantity,selected:true});}
-        },capped?'这个规格最多10份，购物车已同步为10份':'已同步到购物车，可继续挑选其他好物');return true;
+    case 'x-quick-add':
+    case 'x-add-cart': {
+      readCart();
+      const quick = d.action === 'x-quick-add';
+      const product = getProduct(quick ? d.product : api.selection.productId);
+      if (!isProductAvailable(product)) {
+        api.toast('这款商品暂未上架，请重新选择。');
+        return true;
       }
-      try{cart=addToCart(cart,s);}catch(error){api.toast(error.message);return true;}saveCart();api.updateTabs();api.toast(capped?'这个规格最多10份，购物车已保留10份':'已加入购物车，可继续挑选其他好物');return true;
+      const choice = quick
+        ? cheapestAvailableVariant(product, api.availability)
+        : product.variants.find(v => v.id === api.selection.variant);
+      if (!choice) {
+        api.toast(api.availability(product, product.variants[0].id, 1).message || '暂无可选规格，请稍后再试。');
+        return true;
+      }
+      // A refresh may have changed the recommended SKU or the price while
+      // the previous card was visible. Never substitute another pack silently.
+      if (quick && ((d.variant !== undefined && d.variant !== choice.id) ||
+                    (d.price !== undefined && String(d.price) !== String(choice.price)))) {
+        api.render(true);
+        api.toast('商品规格或价格已变化，请核对后重新加入。');
+        return true;
+      }
+      const selection = { productId: product.id, variant: choice.id, quantity: quick ? 1 : api.selection.quantity };
+      const findRow = rows => rows.find(row => row.productId === selection.productId && row.variant === selection.variant);
+      const description = `${product.name} · ${choice.label}（${choice.weight}）`;
+      const added = (rows, currentProduct) => {
+        const old = findRow(rows)?.quantity || 0;
+        const quantity = Math.min(10, old + selection.quantity);
+        const stock = api.availability(currentProduct, choice.id, quantity);
+        if (!stock.available) throw new Error(stock.message || '这款规格暂时缺货。');
+        if (old >= 10) throw new Error(`${description} 已有 10 份，达到上限。`);
+        return quantity - old;
+      };
+      try {
+        let increase = added(cart, product);
+        const message = () => `${cartMemoryOnly ? '本页暂存' : isCloudMode() ? '已同步到购物车' : '已加入购物车'} · ${description} × ${increase}${increase < selection.quantity ? '，该规格最多 10 份' : ''}`;
+        if (isCloudMode()) {
+          await mutateCloud(draft => {
+            // Preserve unrelated unavailable cloud lines for explicit removal.
+            const latest = getProduct(selection.productId);
+            const current = latest?.variants.find(v => v.id === choice.id);
+            if (!isProductAvailable(latest) || current?.price !== choice.price || current.label !== choice.label || current.weight !== choice.weight) {
+              throw new Error('商品资料已更新，请核对后重新加入。');
+            }
+            increase = added(draft.cart, latest);
+            const row = findRow(draft.cart);
+            if (row) {
+              row.quantity += increase;
+              row.selected = true;
+            } else {
+              if (draft.cart.length >= 12) throw new Error('购物车最多保留12种规格');
+              draft.cart.push({ ...selection, quantity: increase, selected: true });
+            }
+          }, message);
+        } else {
+          cart = addToCart(cart, selection);
+          saveCart();
+          api.updateTabs();
+          if (['product', 'cart'].includes(currentPage())) api.render(true);
+          api.toast(message());
+        }
+      } catch (error) { api.toast(error.message); }
+      return true;
     }
     case 'x-cart-quantity':{
       readCart();const delta=Number(d.delta);if(![-1,1].includes(delta))return true;
@@ -243,7 +563,20 @@ export function createExperience(api) {
     case 'x-cart-checkout':{
       if(isCloudMode()&&!cloudWritable('cart'))return true;
       if(isCloudMode()&&cleanupOrders.size){api.toast('请先在已生成的订单中确认购物车同步结果，避免重复下单。');return true;}
-      readCart();const ownership=checkoutShop(cart.filter(row=>row.selected));if(!ownership.valid){api.toast(ownership.error);return true;}api.nav('cart-checkout');return true;
+      readCart();
+      const chosen = cart.filter(row => row.selected);
+      const ownership = checkoutShop(chosen);
+      if (!ownership.valid) { api.toast(ownership.error); return true; }
+      if (quoteCart(cart,api.selection.address).shipping === null) {
+        api.toast('请先更换为支持配送的示例地区');
+        return true;
+      }
+      for (const row of chosen) {
+        const status = api.availability(getProduct(row.productId), row.variant, row.quantity);
+        if (!status.available) { api.toast(status.message || '所选规格暂时缺货，请调整数量。'); return true; }
+      }
+      api.nav('cart-checkout');
+      return true;
     }
     case 'x-cart-submit':{
       if(committing||api.route()[0]!=='cart-checkout')return true;
@@ -254,8 +587,17 @@ export function createExperience(api) {
         const checkoutAccount=isCloudMode()?accountId():'';
         readCart();
         const checkout=quoteCart(cart,api.selection.address);
-        const shown=isCloudMode()?displayedCartQuote:{items:checkout.items,address:api.selection.address,total:checkout.total};
+        const shown = displayedCartQuote;
         if(!shown)throw new Error('请重新打开结算页面，核对商品与金额。');
+        if (!isCloudMode()) {
+          // Local storage can be edited in another tab between rendering and submission.
+          const changed = shown.address !== checkout.address.id || shown.total !== checkout.total ||
+            shown.items.length !== checkout.items.length || shown.items.some((item, index) => {
+              const current = checkout.items[index];
+              return sku(item) !== sku(current) || item.quantity !== current.quantity || item.unitPrice !== current.unitPrice;
+            });
+          if (changed) throw new Error('购物车或价格已更新，请核对商品与金额后再提交。');
+        }
         const ownership=checkoutShop(shown.items);
         if(!ownership.valid)throw new Error(ownership.error);
         if(isCloudMode()&&shown.shopId!==ownership.shop.id)throw new Error('商品的采购者店铺已变化，请重新打开结算页面核对。');
@@ -277,7 +619,20 @@ export function createExperience(api) {
       return true;
   }return false;}
   async function handleChange(target){
-    if(target.id==='specialty-sort'){sort=target.value;api.render(true);return true;}
+    if (target.id === 'specialty-sort' || target.id === 'specialty-price') {
+      const key = target.id.slice('specialty-'.length);
+      if (Object.hasOwn(key === 'sort' ? PRICE_ORDERS : PRICE_RANGES, target.value)) applyFilters({ [key]: target.value }, target);
+      return true;
+    }
+    if (target.id === 'specialty-region') {
+      const current = api.getStorefrontState();
+      if (target.value === 'all' || (current.ready && !current.error && current.regions.some(area => area.id === target.value && !area.preview))) applyFilters({ region: target.value }, target);
+      return true;
+    }
+    if (target.id === 'specialty-stock') {
+      applyFilters({ inStock: target.checked === true }, target);
+      return true;
+    }
     if(target.matches('[data-cart-select]')){
       const key=target.dataset.cartSelect,selected=target.checked;
       if(isCloudMode()){await mutateCloud(draft=>{draft.cart=draft.cart.map(row=>sku(row)===key?{...row,selected}:row);},'');return true;}
@@ -290,7 +645,13 @@ export function createExperience(api) {
     }
     return false;
   }
-  function handleSubmit(event){if(event.target.id==='specialty-search'){event.preventDefault();query=String(new FormData(event.target).get('keyword')||'').trim().slice(0,40);api.render();return true;}return false;}
+  function handleSubmit(event) {
+    if (event.target.id !== 'specialty-search') return false;
+    event.preventDefault();
+    const keyword = event.target.elements.namedItem('keyword')?.value || '';
+    applyFilters({ query: String(keyword).trim().slice(0, 40) });
+    return true;
+  }
   function orderShoppingNotice(orderId){
     if(!isCloudMode())return '';applyBuyerState();if(!cleanupOrders.has(orderId))return '';
     return `<div class="buyer-state-notice has-error" role="status"><p>订单已经生成，购物车扣减尚未确认。请勿为此重复下单；可以重试同步购物车。</p><button class="text-link" data-action="x-retry-cart-cleanup" data-order="${esc(orderId)}">重试同步购物车</button></div>`;
@@ -305,5 +666,5 @@ export function createExperience(api) {
     readCart();cart=cart.flatMap(row=>{const ordered=items.find(item=>sku(item)===sku(row));if(!ordered)return [row];return row.quantity>ordered.quantity?[{...row,quantity:row.quantity-ordered.quantity}]:[];});saveCart();api.updateTabs();return true;
   }
   function storage(event){if(isCloudMode())return;if([CART_KEY,LIBRARY_KEY,null].includes(event.key)){readCart();readLibrary();api.render(true);}}
-  return {prepareOrderCleanup,removeOrderedItems,orderShoppingNotice,refresh,applyBuyerState,routes,beforeRender,decorateHome,detailExtras,productBar,handleClick,handleChange,handleSubmit,storage,count:()=>{if(isCloudMode())applyBuyerState();return cart.reduce((sum,row)=>sum+row.quantity,0);},favorites:()=>{if(isCloudMode())applyBuyerState();return library.favorites.length;}};
+  return {isFavorite:favorite,prepareOrderCleanup,removeOrderedItems,orderShoppingNotice,refresh,applyBuyerState,routes,beforeRender,decorateHome,detailExtras,productBar,handleClick,handleChange,handleSubmit,storage,count:()=>{if(isCloudMode())applyBuyerState();return cart.reduce((sum,row)=>sum+row.quantity,0);},favorites:()=>{if(isCloudMode())applyBuyerState();return library.favorites.length;}};
 }

@@ -1,0 +1,40 @@
+name: iOS preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build simulator and unsigned device applications
+        run: bash mobile/ios/build.sh
+      - name: Install release archive and test shopping in a fresh iPhone simulator
+        run: bash mobile/ios/verify.sh
+      - name: Save app archives and checksums
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-ios
+          path: qa/ios/exports/
+          compression-level: 0
+          if-no-files-found: warn
+      - name: Save screenshots and XCTest results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-ios-tests
+          path: qa/ios/report/
+          if-no-files-found: warn

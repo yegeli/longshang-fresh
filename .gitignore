@@ -37,3 +37,20 @@ private.*.key
 *.key
 .wechat-local/
 cloudfunctions/**/runtime.config.json
+
+# Local platform builds and signing assets.
+.gradle/
+mobile/**/build/
+mobile/**/.idea/
+mobile/**/local.properties
+mobile/**/xcuserdata/
+mobile/**/DerivedData/
+*.xcuserstate
+*.xcarchive
+*.mobileprovision
+*.p12
+*.jks
+*.keystore
+*.ipa
+*.aab
+*.apk

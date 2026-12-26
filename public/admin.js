@@ -1,4 +1,5 @@
-import { CATALOG, getProduct, money, STORAGE_KEY, ADDRESSES, validOrders, orderItems, createOrder, createAfterSale, shipOrder, saveOrderNote, resolveAfterSale } from './model.js';
+import { BASE_CATALOG, CATALOG, getProduct, money, STORAGE_KEY, ADDRESSES, validOrders, orderItems, createOrder, createAfterSale, shipOrder, saveOrderNote, resolveAfterSale } from './model.js';
+import { LOCAL_CATALOG, CATEGORY_NAMES as categoryNames } from './regional-catalog.js';
 import { CATALOG_KEY, readCatalog, saveProduct, setProductStatus, newProductTemplate, parsePrice, refreshCatalog, getProductVersion } from './catalog-store.js';
 import { hydrateMedia, imageFor, videoFor, saveMedia, mediaErrorFor } from './media-store.js';
 import { initializeCloudMode, getCloudState, isCloudMode, apiRequest, authHref, hasPermission, managementScopeKey } from './cloud-client.js';
@@ -13,15 +14,17 @@ const alerts = document.querySelector('#admin-alerts');
 const drawerRoot = document.querySelector('#drawer-root');
 const toastElement = document.querySelector('#admin-toast');
 const SEED_KEY = 'longshang-admin-samples-v1';
-const categoryNames = { fruit: '水果鲜食', dried: '枸杞干货', vegetable: '田间蔬菜' };
 const productStatuses = { published: '在售', draft: '草稿', offline: '已下架' };
 const afterStatuses = { submitted: '待处理', resolved: '已完成', withdrawn: '已撤回' };
 const afterReasons = { damaged: '破损或品质问题', spec: '规格不符', delivery: '配送问题', other: '其他问题' };
 const viewNames = { overview: '经营概览', products: '商品管理', orders: '订单管理', aftersales: '售后管理', merchants: '商家账号', inventory: '库存批次' };
-const imagePresets = [
-  ['assets/apples.jpg', '苹果'], ['assets/goji.jpg', '枸杞'], ['assets/pear.jpg', '鲜梨'],
-  ['assets/potato.jpg', '土豆'], ['assets/corn.jpg', '玉米'], ['assets/onion.jpg', '洋葱']
-];
+// The remote preset allowlist deliberately excludes the local-only examples.
+function imagePresets() {
+  if (isCloudMode()) return BASE_CATALOG;
+  // An older draft can keep its original JPG or switch to the new WebP set.
+  const previous = BASE_CATALOG.find(item => item.image === state.editor?.originalImage);
+  return previous ? [...LOCAL_CATALOG, { image: previous.image, name: previous.name + '（旧图）' }] : LOCAL_CATALOG;
+}
 const state = {
   view: 'overview', products: [], orders: [], errors: {}, editor: null, drawer: null,
   productsFilter: { query: '', category: 'all', status: 'all' },
@@ -123,7 +126,7 @@ function renderGate(error = '') {
   const waiting = cloud.mode === 'uninitialized' || (!state.ready && !error);
   const login = authHref(session?.signInUrl || '/signin-with-chatgpt?return_to=%2Fadmin.html');
   const logout = authHref(session?.signOutUrl || '/signout-with-chatgpt?return_to=%2Fadmin.html');
-  app.innerHTML = `<section class="auth-card"><div class="auth-emblem">陇</div><span class="eyebrow">LONGSHANG FRESH · 工作台</span><h2>${waiting ? '正在连接店铺…' : error ? '连接暂未完成' : session?.user ? '这个账户尚无管理权限' : '登录，开始打理家乡好物'}</h2><p>${waiting ? '正在确认登录状态和可访问的商品目录。' : error ? esc(error) : session?.user ? '请联系店铺管理员开通权限。买家页面仍可浏览已发布商品。' : '使用平台账户登录，安全管理商品、素材和发布状态。'}</p>${!waiting ? `<div class="auth-actions">${!session?.user ? `<a class="primary" href="${esc(login)}" target="_top">使用 ChatGPT 登录</a>` : `<a class="secondary" href="${esc(logout)}" target="_top">退出并切换账户</a>`}<button class="text-button" data-action="retry-auth">重新连接</button></div>` : '<span class="auth-loading" aria-label="正在读取"></span>'}<a class="auth-buyer" href="./#/home">先去逛逛家乡好物 ↗</a><small>商品与素材为模拟展示 · 无真实支付<br>云端无法连接时不会切回本机管理</small></section>`;
+  app.innerHTML = `<section class="auth-card"><div class="auth-emblem">陇</div><span class="eyebrow">LONGSHANG FRESH · 工作台</span><h2>${waiting ? '正在连接店铺…' : error ? '连接暂未完成' : session?.user ? '这个账户尚无管理权限' : '登录，开始打理家乡好物'}</h2><p>${waiting ? '正在确认登录状态和可访问的商品目录。' : error ? esc(error) : session?.user ? '请联系店铺管理员开通权限。买家页面仍可浏览已发布商品。' : '使用平台账户登录，安全管理商品、素材和发布状态。'}</p>${!waiting ? `<div class="auth-actions">${!session?.user ? `<a class="primary" href="${esc(login)}" target="_top">使用 ChatGPT 登录</a>` : `<a class="secondary" href="${esc(logout)}" target="_top">退出并切换账户</a>`}<button class="text-button" data-action="retry-auth">重新连接</button></div>` : '<span class="auth-loading" aria-label="正在读取"></span>'}<a class="auth-buyer" href="./index.html#/home">先去逛逛家乡好物 ↗</a><small>商品与素材为模拟展示 · 无真实支付<br>云端无法连接时不会切回本机管理</small></section>`;
   renderSyncStatus();
 }
 async function boot(force = false) {
@@ -237,7 +240,12 @@ function seedSamples() {
   try {
     if (localStorage.getItem(SEED_KEY)) return;
     const current = readOrders();
-    const ids = new Set(current.map(order => order.id));
+    // Samples help an empty workstation. Adding them to a buyer's history
+    // would create unexpected orders and could evict older rows at the cap.
+    if (current.length) {
+      localStorage.setItem(SEED_KEY, '1');
+      return;
+    }
     const available = state.products.filter(product => (product.status || 'published') === 'published');
     if (!available.length) return;
     const now = Date.now();
@@ -246,7 +254,7 @@ function seedSamples() {
       ['DEMO-SAMPLE-002', 'pear', 1, 'shaanxi', 10],
       ['DEMO-SAMPLE-003', 'potato', 1, 'gansu', 5]
     ];
-    const added = spec.filter(([id]) => !ids.has(id)).map(([id, productId, quantity, address, hours], index) => {
+    const added = spec.map(([id, productId, quantity, address, hours], index) => {
       const product = available.find(item => item.id === productId) || available[index % available.length];
       const createdAt = new Date(now - hours * 3600000).toISOString();
       let order = createOrder({ productId: product.id, variant: product.variants[0].id, quantity, address }, id, createdAt);
@@ -255,7 +263,7 @@ function seedSamples() {
       if (id === 'DEMO-SAMPLE-003') order = createAfterSale(order, { type: 'refund', reason: 'damaged', description: '示例问题：收到的外箱有挤压，希望按整单金额体验模拟退款。', hasEvidence: false }, 'AFTER-SAMPLE-003', new Date(now - 3 * 3600000).toISOString());
       return order;
     });
-    const merged = validOrders([...current, ...added]);
+    const merged = validOrders(added);
     if (added.length) writeOrders(merged);
     state.orders = merged;
     localStorage.setItem(SEED_KEY, '1');
@@ -304,12 +312,12 @@ function demoReadiness(){
   const ready=published.filter(product=>{const stock=inventoryFor(product.id);return stock.configured&&Object.values(stock.stocks).some(value=>value>0);});
   const steps=[];
   if(can('products')){
-    steps.push({title:'1. 完善并上架商品',copy:`当前 ${published.length} 款已上架；核对规格、模拟价格、图片与采收介绍。`,view:'products',action:'管理商品'});
-    if(isCloudMode())steps.push({title:'2. 设置可售库存',copy:`当前 ${ready.length} 款上架商品有可售规格。进入库存页，可填入模拟库存后核对保存。`,view:'inventory',action:'设置库存'});
+    steps.push({title:'完善并上架商品',copy:`当前 ${published.length} 款已上架，请核对规格、模拟价格、图片与采收介绍。`,view:'products',action:'管理商品'});
+    if(isCloudMode())steps.push({title:'设置可售库存',copy:`当前 ${ready.length} 款上架商品有可售规格。进入库存页，可填入模拟库存后核对保存。`,view:'inventory',action:'设置库存'});
   }
-  if(can('orders'))steps.push({title:'3. 买家下单后模拟发货',copy:'到买家端选好商品并生成模拟订单，再回订单页核对和发货；买家随后确认模拟收货。',view:'orders',action:'处理订单'});
-  if(can('aftersales'))steps.push({title:'4. 处理买家售后',copy:'买家从订单申请售后，商家填写处理意见，买家可查看同步后的进度。',view:'aftersales',action:'处理售后'});
-  return `<section class="panel demo-readiness"><div class="panel-heading"><div><h3>完整模拟流程</h3><p>按下面的入口，从商品准备一直体验到收货与售后。</p></div><a class="text-button" href="./#/home" target="_blank" rel="noopener">打开买家端 ↗</a></div><div class="demo-step-grid">${steps.map(step=>`<article><h4>${step.title}</h4><p>${esc(step.copy)}</p><button class="secondary small" data-view="${step.view}">${step.action} ${icon('arrow',14)}</button></article>`).join('')}</div></section>`;
+  if(can('orders'))steps.push({title:'买家下单后模拟发货',copy:'买家生成模拟订单后，在订单页核对并模拟发货，买家随后确认收货。',view:'orders',action:'处理订单'});
+  if(can('aftersales'))steps.push({title:'处理买家售后',copy:'买家从订单申请售后，商家填写处理意见，买家可查看同步后的进度。',view:'aftersales',action:'处理售后'});
+  return `<section class="panel demo-readiness"><div class="panel-heading"><div><h3>完整模拟流程</h3><p>按下面的入口，从商品准备一直体验到收货与售后。</p></div><a class="text-button" href="./index.html#/home">打开买家端 ↗</a></div><div class="demo-step-grid">${steps.map((step,index)=>`<article><h4>${index+1}. ${step.title}</h4><p>${esc(step.copy)}</p><button class="secondary small" data-view="${step.view}">${step.action} ${icon('arrow',14)}</button></article>`).join('')}</div></section>`;
 }
 const inventoryStatuses = { unconfigured: '未设置库存', empty: '有规格缺货', low: '有规格库存偏低', ready: '库存充足' };
 function inventoryFor(productId) {
@@ -512,13 +520,13 @@ function options(values, current, allLabel) {
 function productsPage() {
   const f = state.productsFilter;
   const list = state.products.filter(p => (f.category === 'all' || f.category === p.category) && (f.status === 'all' || f.status === (p.status || 'published')) && (!f.query || [p.name,p.origin,p.subtitle].join(' ').toLowerCase().includes(f.query.toLowerCase())));
-  return `${sectionIntro('PRODUCTS', '把家乡好物摆上货架', isCloudMode() ? '先完善商品信息，再到库存批次设置可售余量；未设库存不能下单。' : '编辑商品信息与规格，保存后可到买家页面查看。', '<button class="primary" data-action="new-product">＋ 新增商品</button>')}
+  return `${sectionIntro('PRODUCTS', '把家乡好物摆上货架', isCloudMode() ? '完善商品后，在库存批次设置可售余量。未设库存时不能下单。' : '编辑商品信息与规格，保存后可到买家页面查看。', '<button class="primary" data-action="new-product">＋ 新增商品</button>')}
   <section class="panel">${searchToolbar('products', '搜索商品名称、产地', `<label class="select-control"><span>分类</span><select data-filter="products" name="category" aria-label="商品分类">${options(categoryNames, f.category, '全部分类')}</select></label><label class="select-control"><span>状态</span><select data-filter="products" name="status" aria-label="商品状态">${options(productStatuses, f.status, '全部状态')}</select></label>`)}
-  ${isCloudMode() && !state.products.length && getCloudState().session?.role === 'admin' ? '<div class="cloud-seed"><p>云端目录尚为空，可初始化六款模拟商品；不会覆盖已有记录。</p><button class="secondary" data-action="seed-cloud">初始化示例商品</button></div>' : ''}<div class="table-caption">共 ${list.length} 款商品<span>${isCloudMode() ? '商品状态同步到云端买家目录。' : '上架、下架均只影响本浏览器的买家演示。'}</span></div>${list.length ? `<div class="table-wrap"><table class="admin-table products-table"><thead><tr><th>商品</th><th>分类</th><th>规格价格</th><th>状态</th><th>操作</th></tr></thead><tbody>${list.map(p => `<tr><td data-label="商品"><div class="table-product"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}" data-fallback="${esc(p.image)}"><div><strong>${esc(p.name)}</strong><small>${esc(p.origin)}</small><em>${p.imageMediaId ? (isCloudMode() ? '云端图片' : '本机图片') : '内置图片'}${p.video || p.videoMediaId ? ' · 含视频' : ''}</em></div></div></td><td data-label="分类">${esc(categoryNames[p.category] || p.category)}</td><td data-label="规格价格"><div class="variant-price">${p.variants.map(v => `<span>${esc(v.label)} <b>¥${money(v.price)}</b></span>`).join('')}</div></td><td data-label="状态">${badge(productStatuses[p.status || 'published'], p.status || 'published')}</td><td data-label="操作"><div class="row-actions"><button class="text-button" data-action="edit-product" data-id="${esc(p.id)}">编辑</button>${isCloudMode()?`<button class="text-button" data-action="edit-inventory" data-id="${esc(p.id)}">库存</button>`:''}<button class="text-button ${p.status === 'published' || !p.status ? 'muted-action' : ''}" data-action="toggle-product" data-id="${esc(p.id)}" data-status="${p.status === 'published' || !p.status ? 'offline' : 'published'}">${p.status === 'published' || !p.status ? '下架' : '上架'}</button></div></td></tr>`).join('')}</tbody></table></div>` : empty('没有找到商品', '试试更换关键词或筛选条件，也可以新增一款商品。')}</section>`;
+  ${isCloudMode() && !state.products.length && getCloudState().session?.role === 'admin' ? '<div class="cloud-seed"><p>云端目录尚为空，可初始化六款模拟商品；不会覆盖已有记录。</p><button class="secondary" data-action="seed-cloud">初始化示例商品</button></div>' : ''}<div class="table-caption">共 ${list.length} 款商品<span>${isCloudMode() ? '商品状态同步到云端买家目录。' : '上架、下架均只影响本浏览器的买家演示。'}</span></div>${list.length ? `<div class="table-wrap"><table class="admin-table products-table"><thead><tr><th>商品</th><th>分类</th><th>规格价格</th><th>状态</th><th>操作</th></tr></thead><tbody>${list.map(p => `<tr><td data-label="商品"><div class="table-product"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}" data-fallback="${esc(p.image)}" loading="lazy" decoding="async"><div><strong>${esc(p.name)}</strong><small>${esc(p.origin)}</small><em>${p.imageMediaId ? (isCloudMode() ? '云端图片' : '本机图片') : '内置图片'}${p.video || p.videoMediaId ? ' · 含视频' : ''}</em></div></div></td><td data-label="分类">${esc(categoryNames[p.category] || p.category)}</td><td data-label="规格价格"><div class="variant-price">${p.variants.map(v => `<span>${esc(v.label)} <b>¥${money(v.price)}</b></span>`).join('')}</div></td><td data-label="状态">${badge(productStatuses[p.status || 'published'], p.status || 'published')}</td><td data-label="操作"><div class="row-actions"><button class="text-button" data-action="edit-product" data-id="${esc(p.id)}">编辑</button>${isCloudMode()?`<button class="text-button" data-action="edit-inventory" data-id="${esc(p.id)}">库存</button>`:''}<button class="text-button ${p.status === 'published' || !p.status ? 'muted-action' : ''}" data-action="toggle-product" data-id="${esc(p.id)}" data-status="${p.status === 'published' || !p.status ? 'offline' : 'published'}">${p.status === 'published' || !p.status ? '下架' : '上架'}</button></div></td></tr>`).join('')}</tbody></table></div>` : empty('没有找到商品', '试试更换关键词或筛选条件，也可以新增一款商品。')}</section>`;
 }
 function editorFrom(product, isNew = false) {
   const base = clone(product);
-  return { base, isNew, expectedVersion: isNew ? 0 : getProductVersion(base.id), dirty: false, values: { name: base.name, category: base.category, origin: base.origin, subtitle: base.subtitle, summary: base.summary, storage: base.storage, videoTitle: base.videoTitle || '苹果采摘过程', videoNote: base.videoNote || '演示素材，非产地证明', mediaSource: '自行拍摄的模拟素材', smallLabel: base.variants[0]?.label || '尝鲜装', smallWeight: base.variants[0]?.weight || '', smallPrice: money(base.variants[0]?.price || 0), familyLabel: base.variants[1]?.label || '家庭装', familyWeight: base.variants[1]?.weight || '', familyPrice: money(base.variants[1]?.price || 0) }, error: '', mediaErrors: {}, pending: { image: false, video: false }, sequences: { image: 0, video: 0 }, imagePreview: imageFor(base), videoPreview: videoFor(base) };
+  return { base, isNew, originalImage: base.image, expectedVersion: isNew ? 0 : getProductVersion(base.id), dirty: false, values: { name: base.name, category: base.category, origin: base.origin, subtitle: base.subtitle, summary: base.summary, storage: base.storage, videoTitle: base.videoTitle || '商品介绍', videoNote: base.videoNote || '演示素材，非产地证明', mediaSource: '自行拍摄的模拟素材', smallLabel: base.variants[0]?.label || '尝鲜装', smallWeight: base.variants[0]?.weight || '', smallPrice: money(base.variants[0]?.price || 0), familyLabel: base.variants[1]?.label || '家庭装', familyWeight: base.variants[1]?.weight || '', familyPrice: money(base.variants[1]?.price || 0) }, error: '', mediaErrors: {}, pending: { image: false, video: false }, sequences: { image: 0, video: 0 }, imagePreview: imageFor(base), videoPreview: videoFor(base) };
 }
 function field(label, name, value, attributes = '') {
   return `<label class="field"><span>${esc(label)}</span><input name="${name}" value="${esc(value || '')}" ${attributes}></label>`;
@@ -532,7 +540,7 @@ function productEditor() {
   return `<div class="editor-heading"><button class="text-button back-button" data-action="back-products">${icon('back', 16)} 返回商品列表</button><span>${e.dirty ? '有未保存的修改' : '填写后保存才会更新买家页面'}</span></div>
   <form id="product-form" class="product-editor"><div class="editor-main"><section class="panel form-panel"><div class="form-section-heading"><span>01</span><div><h3>商品基本信息</h3><p>清楚的名称、产地与介绍，让顾客更容易做选择。</p></div></div><div class="form-grid">${field('商品名称', 'name', v.name, 'required maxlength="40" autocomplete="off"')}<label class="field"><span>商品分类</span><select name="category">${Object.entries(categoryNames).map(([id,label]) => `<option value="${id}" ${v.category === id ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${field('产地说明', 'origin', v.origin, 'maxlength="100"')}${field('商品副标题', 'subtitle', v.subtitle, 'maxlength="120"')}<div class="full-width">${textarea('商品简介', 'summary', v.summary, 1000)}</div><div class="full-width">${textarea('储存与食用说明', 'storage', v.storage, 1000)}</div></div></section>
   <section class="panel form-panel"><div class="form-section-heading"><span>02</span><div><h3>两种规格与价格</h3><p>价格单位为元，最多两位小数。规格和净重请写清楚。</p></div></div><div class="variant-edit-grid">${[['small','规格一'],['family','规格二']].map(([key,label]) => `<fieldset class="variant-fieldset"><legend>${label}</legend>${field('规格名称', `${key}Label`, v[`${key}Label`], 'required maxlength="40"')}${field('重量或数量', `${key}Weight`, v[`${key}Weight`], 'required maxlength="60"')}${field('销售价格 元', `${key}Price`, v[`${key}Price`], 'required inputmode="decimal" autocomplete="off" placeholder="例如 29.90"')}</fieldset>`).join('')}</div></section>
-  <section class="panel form-panel"><div class="form-section-heading"><span>03</span><div><h3>商品图片与介绍视频</h3><p>可选内置素材，也可选择真实本地文件。${isCloudMode() ? '文件将上传云端素材库；保存商品后才会绑定到买家页面。' : '文件只保存在本浏览器，不会上传服务器；保存商品后才会在买家端生效。'}</p></div></div>${textarea('素材来源与授权说明（选择文件时随素材保存）', 'mediaSource', v.mediaSource, 500)}<p class="field-help">上传前请填写实际来源。替换文件时可修改说明；请勿上传无权使用或含个人隐私的内容。</p>${mediaIssue ? `<p class="form-warning">${esc(mediaIssue)}</p>` : ''}<div class="media-editor"><div class="media-image-block"><div class="preview-image"><img src="${esc(e.imagePreview || e.base.image || 'assets/apples.jpg')}" alt="当前商品图片预览" data-fallback="${esc(e.base.image || 'assets/orchard.jpg')}"><span>${e.base.imageMediaId ? (isCloudMode() ? '云端图片预览' : '本机图片预览') : '内置素材预览'}</span></div><div class="media-label"><h4>商品图片</h4><label class="upload-button">${e.pending.image ? '正在验证图片…' : '选择本地图片'}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-media="image" aria-label="选择本地商品图片"></label></div><p class="field-help">JPG、PNG、WebP、GIF，最大 5MB。</p>${e.mediaErrors.image ? `<p class="field-error" role="alert">${esc(e.mediaErrors.image)}</p>` : ''}<div class="preset-images" aria-label="内置商品图片">${imagePresets.map(([src,label]) => `<button type="button" class="${!e.base.imageMediaId && e.base.image === src ? 'selected' : ''}" data-action="preset-image" data-image="${src}" aria-label="选择${label}内置图片"><img src="${src}" alt=""><span>${label}</span></button>`).join('')}</div></div>
+  <section class="panel form-panel"><div class="form-section-heading"><span>03</span><div><h3>商品图片与介绍视频</h3><p>可选内置素材，也可选择真实本地文件。${isCloudMode() ? '文件将上传云端素材库；保存商品后才会绑定到买家页面。' : '文件只保存在本浏览器，不会上传服务器；保存商品后才会在买家端生效。'}</p></div></div>${textarea('素材来源与授权说明（选择文件时随素材保存）', 'mediaSource', v.mediaSource, 500)}<p class="field-help">上传前请填写实际来源。替换文件时可修改说明；请勿上传无权使用或含个人隐私的内容。</p>${mediaIssue ? `<p class="form-warning">${esc(mediaIssue)}</p>` : ''}<div class="media-editor"><div class="media-image-block"><div class="preview-image"><img src="${esc(e.imagePreview || e.base.image || 'assets/apples.jpg')}" alt="当前商品图片预览" data-fallback="${esc(e.base.image || 'assets/orchard.jpg')}"><span>${e.base.imageMediaId ? (isCloudMode() ? '云端图片预览' : '本机图片预览') : '内置素材预览'}</span></div><div class="media-label"><h4>商品图片</h4><label class="upload-button">${e.pending.image ? '正在验证图片…' : '选择本地图片'}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-media="image" aria-label="选择本地商品图片"></label></div><p class="field-help">JPG、PNG、WebP、GIF，最大 5MB。</p>${e.mediaErrors.image ? `<p class="field-error" role="alert">${esc(e.mediaErrors.image)}</p>` : ''}<div class="preset-images" aria-label="内置商品图片">${imagePresets().map(({ image: src, name: label }) => `<button type="button" class="${!e.base.imageMediaId && e.base.image === src ? 'selected' : ''}" data-action="preset-image" data-image="${esc(src)}" aria-label="选择${esc(label)}内置图片"><img src="${esc(src)}" alt="" loading="lazy"><span>${esc(label)}</span></button>`).join('')}</div></div>
   <div class="media-video-block"><div class="media-label"><h4>介绍视频</h4><label class="upload-button">${e.pending.video ? '正在验证视频…' : '选择本地视频'}<input type="file" accept="video/mp4,video/webm" data-media="video" aria-label="选择本地商品介绍视频"></label></div><p class="field-help">MP4、WebM，最大 30MB。建议先压缩成适合手机播放的短视频。</p><div class="video-preset-row"><button type="button" class="text-button" data-action="clear-video">不使用视频</button></div>${e.mediaErrors.video ? `<p class="field-error" role="alert">${esc(e.mediaErrors.video)}</p>` : ''}<div class="video-preview">${e.videoPreview ? `<video src="${esc(e.videoPreview)}" controls playsinline preload="metadata" aria-label="当前介绍视频预览"></video>` : '<div class="no-video">暂未选择视频</div>'}</div>${field('视频标题', 'videoTitle', v.videoTitle, 'maxlength="100"')}${textarea('视频说明', 'videoNote', v.videoNote, 300)}</div></div></section></div>
   <aside class="editor-aside"><section class="panel save-panel"><span class="eyebrow">保存并预览</span><h3>${e.isNew ? '让一款好物亮相' : '更新这份商品信息'}</h3><p>${isCloudMode()?'草稿不进入在售列表；上架后还需在库存批次设置可售余量，买家才能模拟下单。':'草稿不进入在售列表，暂不可选购；上架后买家页面可选购。'}演示素材需与实际商品描述区分。</p><div class="save-status">当前状态 ${badge(productStatuses[e.base.status || 'draft'], e.base.status || 'draft')}</div><div id="product-form-error" class="field-error" role="alert">${esc(e.error)}</div><button type="submit" class="primary wide" name="saveMode" value="published" ${e.pending.image || e.pending.video || state.busy ? 'disabled' : ''}>保存并上架</button><button type="submit" class="secondary wide" name="saveMode" value="draft" ${e.pending.image || e.pending.video || state.busy ? 'disabled' : ''}>保存草稿</button><button type="button" class="text-button wide" data-action="back-products">返回列表</button><small>选择文件后的预览不是商品保存结果，请完成上面的保存。</small></section></aside></form>`;
 }
@@ -541,7 +549,7 @@ function matchesOrder(order, filter) {
   return (!filter.query || searchable.includes(filter.query.toLowerCase())) && (filter.status === 'all' || orderStatus(order) === filter.status);
 }
 function orderTable(orders) {
-  if (!orders.length) return `${empty(state.errors.orders ? '订单暂时无法读取' : '暂时没有订单', state.errors.orders ? '请点击上方重新读取，确认成功后再处理订单。' : isCloudMode() ? '去买家页面模拟下单，再回到这里刷新处理。不会自动导入本机示例订单。' : '在买家页面生成演示订单后，可回到这里处理。')}${isCloudMode() && !state.errors.orders ? '<a class="cloud-order-link" href="./#/home" target="_blank" rel="noopener">去买家页面模拟下单 ↗</a>' : ''}`;
+  if (!orders.length) return `${empty(state.errors.orders ? '订单暂时无法读取' : '暂时没有订单', state.errors.orders ? '请点击上方重新读取，确认成功后再处理订单。' : isCloudMode() ? '去买家页面模拟下单，再回到这里刷新处理。不会自动导入本机示例订单。' : '在买家页面生成演示订单后，可回到这里处理。')}${isCloudMode() && !state.errors.orders ? '<a class="cloud-order-link" href="./index.html#/home">去买家页面模拟下单 ↗</a>' : ''}`;
   return `<div class="table-wrap"><table class="admin-table orders-table"><thead><tr><th>订单与商品</th><th>订单金额</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody>${orders.map(order => `<tr><td data-label="订单"><div class="order-cell"><button class="order-id" data-action="open-order" data-id="${esc(order.id)}">${esc(order.id)}</button><p>${esc(orderItems(order).map(item => `${item.product} ×${item.quantity}`).join('、'))}</p>${isSample(order) ? '<small>后台示例 · 无真实客户</small>' : '<small>买家端演示订单</small>'}</div></td><td data-label="订单金额"><strong class="table-money">¥${money(order.total)}</strong><small class="cell-note">含演示运费 ¥${money(order.shipping)}</small></td><td data-label="状态"><div class="badge-stack">${badge(orderStatusName(order), orderStatus(order))}${order.afterSale?.status === 'submitted' ? badge('售后待处理', 'warning') : ''}</div></td><td data-label="创建时间">${dateText(order.createdAt)}</td><td data-label="操作"><button class="text-button" data-action="open-order" data-id="${esc(order.id)}">查看详情 ${icon('arrow', 13)}</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 function ordersPage() {
@@ -822,6 +830,7 @@ document.addEventListener('click', async event => {
     catch (error) { state.errors.sync = textError(error); renderAlerts(); }
   } else if (action === 'dismiss-external') { state.externalChanged = false; renderAlerts(); }
   else if (action === 'preset-image' && state.editor) {
+    if (!imagePresets().some(item => item.image === button.dataset.image)) return;
     syncEditor(document.querySelector('#product-form')); const e = state.editor;
     ++e.sequences.image; e.pending.image = false; e.base.imageMediaId = ''; delete e.mediaErrors.image;
     e.base.image = button.dataset.image; e.imagePreview = e.base.image; markDirty(); render();

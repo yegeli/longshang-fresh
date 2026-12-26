@@ -1,4 +1,5 @@
 import { BASE_CATALOG, setCatalog, normalizeCatalogProduct } from './model.js';
+import { LOCAL_CATALOG } from './regional-catalog.js';
 import { initializeCloudMode, isCloudMode, apiRequest, requirePermission, managementScopeKey, requireUnchangedScope, markCloudSynced } from './cloud-client.js';
 
 let cloudCatalog = [];
@@ -8,6 +9,8 @@ const versions = new Map();
 export function getProductVersion(id) { return versions.get(id) ?? 0; }
 
 export const CATALOG_KEY = 'longshang-demo-catalog-v1';
+const LOCAL_LIMIT = 200;
+const defaultsById = new Map(LOCAL_CATALOG.map(item => [item.id, item]));
 
 export function parsePrice(value) {
   if (typeof value !== 'string' && typeof value !== 'number') throw new Error('价格需为有效的元金额');
@@ -23,20 +26,28 @@ function loadProducts() {
   let raw;
   try { raw = localStorage.getItem(CATALOG_KEY); }
   catch (cause) { throw new Error('无法读取本浏览器的商品资料，请检查存储权限', { cause }); }
-  if (raw === null) return BASE_CATALOG.map(product => normalizeCatalogProduct(product));
+  if (raw === null) return LOCAL_CATALOG;
   let saved;
   try { saved = JSON.parse(raw); }
   catch (cause) { throw new Error('本地商品资料格式损坏，未覆盖原记录', { cause }); }
-  if (!Array.isArray(saved) || saved.length > 200) throw new Error('本地商品目录格式无效，未覆盖原记录');
-  const products = new Map(BASE_CATALOG.map(product => [product.id, product]));
-  const seen = new Set();
+  if (!Array.isArray(saved) || saved.length > LOCAL_LIMIT) throw new Error('本地商品目录格式无效，未覆盖原记录');
+  const persisted = new Map();
   for (const item of saved) {
-    if (!item || seen.has(item.id)) throw new Error('本地商品编号重复或资料无效');
-    const product = normalizeCatalogProduct(item, products.get(item.id));
-    seen.add(product.id); products.set(product.id, product);
+    if (!item || persisted.has(item.id)) throw new Error('本地商品编号重复或资料无效');
+    persisted.set(item.id, normalizeCatalogProduct(item, defaultsById.get(item.id)));
   }
-  if (products.size > 200) throw new Error('本地商品数量超过200款');
-  return [...products.values()];
+  // Keep every saved row, including drafts, offline stock and user-created IDs
+  // that now coincide with a built-in example. Fill only the remaining slots.
+  const products = [];
+  for (const item of LOCAL_CATALOG) {
+    if (persisted.has(item.id)) {
+      products.push(persisted.get(item.id));
+      persisted.delete(item.id);
+    } else if (products.length + persisted.size < LOCAL_LIMIT) {
+      products.push(item);
+    }
+  }
+  return [...products, ...persisted.values()];
 }
 
 export function readCatalog() { return setCatalog(isCloudMode() ? cloudCatalog : loadProducts()); }
@@ -95,7 +106,7 @@ export function saveProduct(input, options = {}) {
   const next = [...products];
   if (index >= 0) next[index] = product;
   else next.push(product);
-  if (next.length > 200) throw new Error('本地商品数量超过200款');
+  if (next.length > LOCAL_LIMIT) throw new Error('本地商品数量超过200款');
   try { localStorage.setItem(CATALOG_KEY, JSON.stringify(next)); }
   catch (cause) { throw new Error('商品未保存：本浏览器存储失败，请释放空间或检查权限', { cause }); }
   setCatalog(next);
@@ -111,7 +122,8 @@ export function setProductStatus(id, status, options = {}) {
 
 export function newProductTemplate(id) {
   return JSON.parse(JSON.stringify(normalizeCatalogProduct({
-    id, name: '新增特产（模拟）', category: 'fruit', status: 'draft', image: 'assets/apples.jpg',
+    id, name: '新增特产（模拟）', category: 'fruit', status: 'draft',
+    image: isCloudMode() ? BASE_CATALOG[0].image : LOCAL_CATALOG[0].image,
     origin: '甘肃 · 示例产地（模拟）', subtitle: '认识一份新的家乡好物 · 模拟商品',
     tags: ['新增商品 · 模拟', '规格待核实'],
     summary: '这是新增商品的模拟资料，请填写名称、规格与价格后预览。图片与介绍不代表实际货源。',

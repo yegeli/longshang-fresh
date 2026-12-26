@@ -1,0 +1,79 @@
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+
+apply plugin: 'com.android.application'
+
+def distribution = rootProject.file('../../qa/distribution/web')
+def icon = rootProject.file('../branding/icon.png')
+def iconDir = layout.buildDirectory.dir('generated/launcher/res')
+
+android {
+    namespace = 'cn.longshang.fresh'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'cn.longshang.fresh'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 20000
+        versionName = '2.0.0'
+        testInstrumentationRunner = 'cn.longshang.fresh.OfflineSmoke'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = [distribution]
+            res.srcDir iconDir
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+def requireDistribution = tasks.register('requireDistribution') {
+    doLast {
+        for (name in ['index.html', 'admin.html', 'assets']) {
+            if (!new File(distribution, name).exists()) {
+                throw new GradleException("Missing offline assets. Run node scripts/build-distribution.mjs from the repository root first.")
+            }
+        }
+    }
+}
+
+// Scale the shared artwork with the build JDK. No platform image utility or
+// second set of hand-maintained mobile icons is needed.
+def generateLauncher = tasks.register('generateLauncher') {
+    inputs.file(icon)
+    outputs.dir(iconDir)
+    doLast {
+        def source = ImageIO.read(icon)
+        if (source == null || source.width != source.height) {
+            throw new GradleException('mobile/branding/icon.png must be a square PNG')
+        }
+        def densities = [mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4]
+        densities.each { label, scale ->
+            def output = new File(iconDir.get().asFile, "mipmap-${label}")
+            output.mkdirs()
+            [ic_launcher: 48, ic_foreground: 108].each { name, dp ->
+                int side = scale * dp
+                int size = name == 'ic_launcher' ? side : scale * 72
+                int offset = (side - size) / 2
+                def image = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB)
+                def graphics = image.createGraphics()
+                try {
+                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+                    graphics.drawImage(source, offset, offset, size, size, null)
+                } finally {
+                    graphics.dispose()
+                }
+                ImageIO.write(image, 'png', new File(output, "${name}.png"))
+            }
+        }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn(requireDistribution, generateLauncher) }

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { marketCard, renderStoreHeader } from '../public/market.js';
+import { CATEGORY_NAMES } from '../public/regional-catalog.js';
 import * as model from '../public/model.js';
 import { esc, icon } from '../public/ui.js';
 import { createJourney } from '../public/journey.js';
@@ -32,7 +34,7 @@ async function harness({user={id:'buyer-one',name:'模拟买家'},orders=[],quot
   const document={querySelector:key=>elements.get(key)||null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{events[name]=fn;},activeElement:{matches:()=>false},hidden:false,title:'',createElement:()=>element()};
   let hash='#/home';const location={get hash(){return hash;},set hash(value){hash=value.startsWith('#')?value:'#'+value;},origin:'https://example.test'};
   const cloud=()=>({mode:'cloud',session:{user:currentUser,canManage:false},lastSyncedAt:'',error:''});
-  const deps={...model,esc,icon,document,location,window:{addEventListener:(name,fn)=>{windowEvents[name]=fn;}},sessionStorage,localStorage:{getItem:key=>{if(key===model.STORAGE_KEY)localOrderReads.push(key);return null;},setItem(){throw new Error('Cloud orders must not write localStorage');}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,crypto:globalThis.crypto,
+  const deps={...model,marketCard,renderStoreHeader,CATEGORY_NAMES,esc,icon,document,location,window:{addEventListener:(name,fn)=>{windowEvents[name]=fn;}},sessionStorage,localStorage:{getItem:key=>{if(key===model.STORAGE_KEY)localOrderReads.push(key);return null;},setItem(){throw new Error('Cloud orders must not write localStorage');}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,crypto:globalThis.crypto,
     getBuyerState,refreshBuyerState,clearBuyerState:()=>{buyerState={...buyerState,cart:[],favorites:[],recent:[],ready:false};},mutateBuyerState:async transform=>{buyerState={...buyerState,...transform(copy(buyerState))};return getBuyerState();},
     refreshStorefront:async()=>getStorefrontState(),getStorefrontState,shopForProduct,regionForProduct,createJourney:api=>createJourney({...api,getStorefrontState}),
     refreshBuyerInventory:()=>inventoryReader(),inventoryFor:()=>batch,availability:()=>({available:stock>0,stock,message:stock?'可售20份':'该规格暂时缺货'}),inventoryFingerprint:()=>'',initializeCatalog:async()=>model.BASE_CATALOG,readCatalog:()=>model.BASE_CATALOG,refreshCatalog:async()=>model.BASE_CATALOG,CATALOG_KEY:'catalog',hydrateMedia:async()=>[],imageFor:p=>p?.image||'assets/apples.jpg',videoFor:()=>'',mediaErrorFor:()=>'',isCloudMode:()=>true,getCloudState:cloud,initializeCloudMode:async()=>cloud(),

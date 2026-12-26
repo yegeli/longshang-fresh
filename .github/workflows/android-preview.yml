@@ -1,0 +1,56 @@
+name: Android preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare SDK and emulator
+        run: |
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platform-tools' 'emulator' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' \
+            'system-images;android-35;default;x86_64'
+      - name: Build and verify offline APK
+        run: bash mobile/android/build.sh
+      - name: Save signed debug APK and verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-android
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            qa/android/longshang-fresh-android-debug.apk
+            qa/android/SHA256SUMS
+            qa/android/signature.txt
+            qa/android/badging.txt
+      - name: Test in an isolated Android 15 emulator
+        run: bash mobile/android/run-emulator.sh
+      - name: Save emulator screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-android-tests
+          if-no-files-found: warn
+          path: |
+            qa/android/smoke/
+            qa/android/webview.txt
+            qa/android/emulator.log

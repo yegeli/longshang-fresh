@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as model from '../public/model.js';
 import { esc, icon } from '../public/ui.js';
+import { cheapestAvailableVariant } from '../public/discovery.js';
 
 const source=(await readFile(new URL('../public/experience.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('export function createExperience','function createExperience');
 const load=new Function('deps',`with(deps){${source}\nreturn createExperience;}`);
@@ -39,7 +40,7 @@ function harness({cloud=true,user={id:'buyer-a',name:'模拟买家'},ready=true,
   };
   const deps={...model,esc,icon,localStorage:storage,sessionStorage,isCloudMode:()=>cloud,getCloudState:()=>({session:{user:currentUser},error:sessionError}),imageFor:product=>product?.image,SPECIALTY_GUIDES:[],COLLECTIONS:[],getBuyerState:()=>copy(state),refreshBuyerState:async()=>{refreshCount++;return copy(state);},mutateBuyerState:mutate,consumeBuyerOrder:consume};
   const api={selection:{productId:'jingtai-apple',variant:'small',quantity:1,address:'gansu'},route:()=>path.split('/'),nav:value=>{path=value;},render:()=>{renders++;},updateTabs:()=>{updates++;},toast:value=>notices.push(value),getOrders:()=>orders,addressLabel:()=>api.selection.address==='shaanxi'?'陕西示例地区':'甘肃示例地区',accountPanel:()=>'',title:heading=>`<h1>${heading}</h1>`,productCard:product=>`<button data-action="view-product" data-product="${esc(product.id)}">${esc(product.name)}</button>`,availability:()=>({available:true,message:'有货'}),inventoryFor:()=>null,shopForProduct:()=>({id:'shop-demo',name:'景泰模拟店',preview:false}),getStorefrontState:()=>({ready:true,error:''}),miniProduct:()=>'',openOrders:filter=>gates.push(filter),showModal:(heading,body)=>gates.push({heading,body}),closeModal:()=>gates.push('closed'),addOrder:order=>orders.push(order),newId:()=> 'DEMO-LOCAL',createCloudOrder:async()=>{if(orderFailure)throw Error(orderFailure);return {id:'DEMO-CONFIRMED'};},cartCleanupConfirmed:(orderId,account)=>cleanupConfirmed.push([orderId,account])};
-  const factory=load(deps);let experience=factory(api);
+  const factory=load({ ...deps, cheapestAvailableVariant });let experience=factory(api);
   return {api,state:()=>copy(state),setState:value=>{state={...state,...copy(value)};},setUser:value=>{currentUser=value;},setSessionError:value=>{sessionError=value;},setHeld:value=>{held=value;},release:()=>deferred.splice(0).forEach(resolve=>resolve()),setMutationFailure:value=>{mutationFailure=value;},setConsumeFailure:value=>{consumeFailure=value;},setConsumeHook:value=>{consumeHook=value;},setOrderFailure:value=>{orderFailure=value;},setPath:value=>{path=value;},path:()=>path,experience,local,localOps,mutations,consumptions,cleanupConfirmed,notices,orders,gates,sessionValues,refreshCount:()=>refreshCount,renders:()=>renders,updates:()=>updates,
     reload:()=>{experience=factory(api);return experience;},click:(data)=>experience.handleClick(data,{disabled:false})};
 }
@@ -115,6 +116,46 @@ test('add to cloud cart freezes the clicked selection while a queued write waits
   h.release();await pending;
   assert.deepEqual(h.state().cart,[goji,{productId:'jingtai-apple',variant:'small',quantity:1,selected:true}]);
   assert.deepEqual(h.localOps,[]);
+});
+
+test('quick-add waits for cloud confirmation and preserves hidden lines, other choices and local storage', async () => {
+  const missing = { productId: 'removed-product', variant: 'small', quantity: 4, selected: false };
+  const h = harness({ rows: [missing, goji] });
+  h.api.availability = (_, id) => ({ available: id === 'family' });
+  const previous = copy(h.api.selection);
+  h.setHeld(true);
+  const saved = h.click({ action: 'x-quick-add', product: 'jingtai-apple' });
+  assert.deepEqual(h.state().cart, [missing, goji]);
+  assert.deepEqual(h.notices, []);
+  h.release();
+  await saved;
+  assert.deepEqual(h.api.selection, previous);
+  assert.deepEqual(h.state().cart, [missing, goji, { ...apple, variant: 'family', quantity: 1 }]);
+  assert.match(h.notices.at(-1), /已同步到购物车.*景泰红富士苹果.*家庭装.*× 1/);
+  assert.deepEqual(h.localOps, []);
+});
+
+test('quick-add rejects anonymous writes, a stale price and a failed cloud save without a local fallback', async () => {
+  const anonymous = harness({ user: null });
+  await anonymous.click({ action: 'x-quick-add', product: 'goji' });
+  assert.equal(anonymous.mutations.length, 0);
+  assert.match(anonymous.notices.at(-1), /登录/);
+  assert.deepEqual(anonymous.localOps, []);
+  const h = harness({ rows: [goji] });
+  h.setHeld(true);
+  const saved = h.click({ action: 'x-quick-add', product: 'jingtai-apple' });
+  model.setCatalog(model.BASE_CATALOG.map(product => product.id !== 'jingtai-apple' ? product : {
+    ...product, variants: product.variants.map(variant => ({ ...variant, price: variant.price + 100 }))
+  }));
+  h.release();
+  await saved;
+  assert.match(h.notices.at(-1), /商品资料已更新/);
+  h.setHeld(false);
+  h.setMutationFailure('未同步，请重试');
+  await h.click({ action: 'x-quick-add', product: 'goji' });
+  assert.match(h.notices.at(-1), /未同步/);
+  assert.deepEqual(h.state().cart, [goji]);
+  assert.deepEqual(h.localOps, []);
 });
 
 test('account changes immediately hide prior cart, favorites and delayed mutation results',async()=>{

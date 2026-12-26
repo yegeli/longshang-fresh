@@ -142,7 +142,7 @@ export function normalizeCatalogProduct(input, fallback = {}) {
     return value.trim();
   };
   if (typeof source.id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(source.id)) throw new Error('商品编号需为2至64位小写字母、数字或连字符');
-  if (!['fruit', 'dried', 'vegetable'].includes(source.category)) throw new Error('请选择有效的商品分类');
+  if (!['fruit', 'dried', 'vegetable', 'grain', 'pantry', 'snack'].includes(source.category)) throw new Error('请选择有效的商品分类');
   if (!['published', 'draft', 'offline'].includes(source.status)) throw new Error('商品状态无效');
   if (typeof source.image !== 'string' || !/^assets\/(?!.*\.\.)[a-zA-Z0-9/_-]+\.(jpg|jpeg|png|webp|gif|svg)$/.test(source.image)) throw new Error('请选择有效的商品示意图片');
   const video = source.video ?? '';

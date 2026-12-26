@@ -1,4 +1,4 @@
-// Explicit mode discovery: only the static server's marked 404 enables local demo mode.
+// Network builds require the explicit 404 marker. Packaged offline builds have no network session.
 const state = { mode: 'uninitialized', session: null, error: '', lastSyncedAt: '' };
 let initialization;
 let sessionGeneration = 0;
@@ -50,6 +50,14 @@ export async function apiRequest(path, options = {}) {
   return responseData(response);
 }
 export async function initializeCloudMode({ force = false } = {}) {
+  // Only the distribution compiler sets this import.meta constant. Network
+  // failures, URL parameters and storage never opt a hosted buyer into local mode.
+  if (import.meta.longshangOffline === true) {
+    state.mode = 'local';
+    state.session = null;
+    state.error = '';
+    return getCloudState();
+  }
   if (!force && initialization) return initialization;
   const wasCloud = state.mode === 'cloud';
   const generation = ++sessionGeneration;

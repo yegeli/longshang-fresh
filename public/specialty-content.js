@@ -1,3 +1,5 @@
+import { REGIONAL_GUIDES } from './regional-guides.js';
+
 export const SPECIALTY_GUIDES = [
   {
     id: 'jingtai-apple',
@@ -69,7 +71,7 @@ export const SPECIALTY_GUIDES = [
       { q: '外皮能判断粉糯吗？', a: '不能只按皮色判断，需确认品种。' },
       { q: '买多大比较方便？', a: '相近大小方便处理，按烹调需要选。' }
     ],
-    notes: '图片混有不同外皮土豆，不作为单一品种证明。'
+    notes: '图片仅供参考，具体品种和适合的烹调方式还需向商家核实。'
   },
   {
     id: 'corn',
@@ -106,32 +108,57 @@ export const SPECIALTY_GUIDES = [
       { q: '需要挑完全没外皮的吗？', a: '完整干燥外皮可以保护内部葱球。' }
     ],
     notes: '颜色与规格为模拟展示，以实际商品说明为准。'
-  }
+  },
+  ...REGIONAL_GUIDES
 ];
 
 export const COLLECTIONS = [
   {
     id: 'fruit-table',
     title: '把果盘摆上餐桌',
-    subtitle: '苹果与梨，换着尝一口',
-    description: '一份清脆，一份清爽。从日常鲜食到酸奶果盘，按家里人数选水果。',
-    productIds: ['jingtai-apple', 'pear'],
-    image: 'assets/apples.jpg'
+    subtitle: '一盘鲜果，几种口感',
+    description: '拿一份清脆的，再挑一份多汁的。整果可以分着吃，洗净切丁就成了一碗酸奶果盘。',
+    productIds: ['jingtai-apple', 'pear', 'bailan-melon', 'huaniu-apple', 'dunhuang-apricot', 'seedless-grape'],
+    image: 'assets/jingtai-apple.webp'
   },
   {
     id: 'home-kitchen',
     title: '家常厨房的好搭档',
-    subtitle: '三样食材，多种做法',
-    description: '土豆、玉米和洋葱，切片炒、切块炖，也能一起做一锅家常饭。',
-    productIds: ['potato', 'corn', 'onion'],
-    image: 'assets/potato.jpg'
+    subtitle: '蒸煮、清炒，换着做',
+    description: '土豆切薄片配洋葱炒，切大块则能和玉米一起炖。先想好今晚的菜单，再按人数挑选份量。',
+    productIds: ['potato', 'corn', 'onion', 'lanzhou-lily'],
+    image: 'assets/potato.webp'
   },
   {
     id: 'gift-share',
     title: '少量尝鲜，一起分享',
     subtitle: '从喜欢的口味开始选',
-    description: '挑一份水果，再配一小袋干枸杞。按需要分别选择，让分享轻松一点。',
-    productIds: ['jingtai-apple', 'pear', 'goji'],
-    image: 'assets/goji.jpg'
+    description: '选一份鲜果，再搭一小袋干果。记得先问问家人的口味和过敏情况，再决定怎么组合。',
+    productIds: ['jingtai-apple', 'pear', 'goji', 'jingtai-jujube', 'longnan-walnut', 'turpan-raisin'],
+    image: 'assets/goji.webp'
+  },
+  {
+    id: 'breakfast-grains',
+    title: '早起煮一锅杂粮粥',
+    subtitle: '从一把米开始',
+    description: '小米熬粥，荞麦和青稞配白米煮饭。想加一点红芸豆，记得先充分浸泡，换水大火煮沸并彻底煮熟。',
+    productIds: ['millet', 'buckwheat', 'highland-barley', 'kidney-bean', 'jingtai-jujube'],
+    image: 'assets/millet.webp'
+  },
+  {
+    id: 'western-seasoning',
+    title: '调一碗西北风味',
+    subtitle: '麻、辣、香，各有分寸',
+    description: '椒香和辣味从少量试起，清淡的凉拌菜则可以淋些橄榄油。按下厨频率挑小袋或家用装。',
+    productIds: ['gangu-chili', 'longnan-pepper', 'olive-oil'],
+    image: 'assets/gangu-chili.webp'
+  },
+  {
+    id: 'tea-snacks',
+    title: '午后留一刻给茶点',
+    subtitle: '一口酥香，一口酸甜',
+    description: '杏干适合配清茶，百合酥可以分着吃。想尝冷藏甜醅子，先留意包装上的麦类原料与酒精提示。',
+    productIds: ['lily-pastry', 'dried-apricot', 'tianpeizi'],
+    image: 'assets/lily-pastry.webp'
   }
 ];
