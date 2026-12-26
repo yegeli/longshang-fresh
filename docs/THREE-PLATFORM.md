@@ -6,12 +6,19 @@
 
 | 平台 | 生成文件 | 使用方式 |
 | --- | --- | --- |
-| Web | `qa/distribution/web/index.html` | 将完整目录解压到本地，打开首页。后台入口是同目录的 `admin.html`。 |
+| Web | `qa/distribution/installable/index.html` | 将完整目录解压到本地，打开首页。后台入口是同目录的 `admin.html`。 |
 | Android | `qa/android/longshang-fresh-android-debug.apk` | 在 Android 8 及以上且 WebView 已更新的测试设备安装调试签名包。详见 [Android](ANDROID.md)。 |
 | iOS / iPadOS | `qa/ios/exports/LongshangFresh-simulator.zip` | 在装有 Xcode 的 Mac 解压并将 App 拖入 iOS 16 及以上的模拟器。详见 [iOS](IOS.md)。 |
 | iPhone / iPad 真机工程 | `mobile/ios/LongshangFresh.xcodeproj` | 准备资源后在 Xcode 配置开发团队和签名。`LongshangFresh-unsigned.ipa` 为设备架构归档，未经签名不能直接安装。 |
 
 应用为本机演示，商品、价格、运费、配送地址和发货均为模拟资料。请使用虚拟信息。应用不主动传输本机订单，也不发起支付、真实发货或退款。清除浏览器站点数据、卸载应用可能丢失本机演示记录。不同浏览器、来源、设备和应用的记录分开保存。本机后台首次打开时，如果订单为空，会创建三笔带标记的后台示例订单。
+
+## 直接打开和添加到主屏幕
+
+- 直接打开解压后的 `index.html` 即可使用，保留同目录的脚本、样式和图片即可。文件方式不注册离线服务。
+- 如需从手机访问，把 `qa/distribution/installable/` 的完整内容放在独立的 HTTPS 静态站点目录。请保留相对路径，并确保服务端按 JavaScript 类型返回 `offline-worker.js`，按 `application/manifest+json` 返回 `manifest.webmanifest`。避免与原有的登录站点或其他离线应用共用目录。
+- 在支持的浏览器中打开首页并完成首次加载。iPhone 可从 Safari 分享菜单选择“添加到主屏幕”，Android 可使用 Chrome 的安装选项。已缓存时无需网络即可重新打开商城。主屏幕网页与已签名的 iOS 应用分开安装。浏览器清理缓存后需要再次联网加载。
+- [离线服务](../mobile/web/offline-worker.js) 仅预存本次构建的公开页面、图片、脚本、样式和清单。它不缓存 API、用户上传内容或其他站点。每版资源按内容生成版本号，更新就绪并关闭旧页面后才切换。已存在其他离线服务时，本应用不会覆盖它。
 
 ## 可选的日常食材
 
@@ -40,11 +47,13 @@
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run build:distribution
+npm run build:web
 npm run check
 npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
 npm run test:browser
 ```
+
+`npm run build:web` 会先生成 `qa/distribution/web/` 的三端核心资源，再为 `qa/distribution/installable/` 增加主屏幕安装清单与离线服务。只构建移动端资源时可用 `npm run build:distribution`。
 
 [构建脚本](../scripts/build-distribution.mjs) 只复制商城页面、样式、允许的公开素材和许可证。将两个脚本入口各自打包并固定为本机模式。打包版不会探测云端 API。`npm run build` 仍保留给原有云端项目，不能拿其输出替换移动应用资源。
 

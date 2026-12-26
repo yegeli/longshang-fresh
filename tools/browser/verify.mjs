@@ -8,6 +8,7 @@ import { createStaticServer } from '../../scripts/server.mjs';
 import { LOCAL_CATALOG } from '../../public/regional-catalog.js';
 
 const dist = new URL('../../qa/distribution/web/', import.meta.url);
+const installable = new URL('../installable/', dist);
 const report = fileURLToPath(new URL('../../qa/browser/', import.meta.url));
 const errors = [];
 const results = [];
@@ -292,10 +293,53 @@ async function narrow({ page, go, at, get, tap, capture }) {
   check('空后台示例带明确标记，已有订单时不追加示例');
 }
 
+async function installed({ page, go, tap, at, get, storage, capture }) {
+  await go('home');
+  await get('link[rel=manifest]').waitFor({state:'attached'});
+  const manifest = await page.evaluate(async () => {
+    const reply = await fetch(document.querySelector('link[rel=manifest]').href);
+    return { mime:reply.headers.get('content-type'), data:await reply.json() };
+  });
+  assert.match(manifest.mime, /application\/manifest\+json/);
+  assert.equal(manifest.data.display, 'standalone');
+  assert.deepEqual(manifest.data.icons.map(icon => icon.sizes), ['192x192','512x512']);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout:60000});
+  const cached = await page.evaluate(async () => {
+    const own = (await caches.keys()).filter(key => key.startsWith('longshang-offline/'));
+    if (own.length !== 1) return [];
+    return (await (await caches.open(own[0])).keys()).map(request => new URL(request.url).pathname);
+  });
+  assert(cached.every(path => path.startsWith('/installable/') && !path.includes('/api/')));
+  assert.equal(cached.filter(path => path.endsWith('.webp')).length, 36);
+  await tap('.card-add[data-product=millet]');
+  await page.context().setOffline(true);
+  const response = await page.reload();
+  assert(response.fromServiceWorker(), 'An offline return must use the installed cache');
+  await at('home');
+  await tap('#tabbar [data-route=specialties]');
+  await at('specialties');
+  assert.equal(await get('.catalog-card').count(), 24);
+  await capture('catalog');
+  await tap('#tabbar [data-route=cart]');
+  await at('cart');
+  assert.equal((await storage(cartKey))[0].productId, 'millet');
+  await tap('[data-action=x-cart-checkout]');
+  await at('cart-checkout');
+  await tap('[data-action=x-cart-submit]');
+  await at('order');
+  assert.equal((await storage(ordersKey))[0].total, 1690);
+  const admin = await page.goto(new URL('admin.html', page.url()).href);
+  assert(admin.fromServiceWorker());
+  await get('#admin-nav [data-view=orders]').waitFor();
+  check('可安装网页的清单、分目录缓存、断网重开、24 张商品图、购物车下单与离线后台');
+}
+
 try {
-  await scenario(new URL('./', dist).href, 'offline', 1440, 1000, desktop);
+  await scenario(installable.href, 'offline', 1440, 1000, desktop);
   await scenario(await listen(fileURLToPath(dist)), 'mobile', 390, 844, purchase);
   await scenario(await listen(), 'source', 320, 640, narrow);
+  const subdirectory = await listen(fileURLToPath(new URL('../', installable))) + 'installable/';
+  await scenario(subdirectory, 'installed', 390, 844, installed);
   await writeFile(join(report,'result.json'), JSON.stringify({
     browser: browser.version(), results, pictures, errors
   }, null, 2) + '\n');

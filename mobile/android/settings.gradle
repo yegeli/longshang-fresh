@@ -1,2 +1,11 @@
+// Android's build plugin resolves AAPT2 and other tools as project dependencies.
+// The buildscript classpath repositories alone do not cover these artifacts.
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'LongshangFresh'
 include ':app'

@@ -8,7 +8,7 @@
 
 网页版、Android 和 iOS 共享 24 款特产与 48 个规格，覆盖甘肃、陕西、青海、新疆的 9 个产区。首页可以按品类、价格与日常搭配逛商品，特产馆支持关键词、产区、价格、有货状态和排序组合。试试搜索“洋芋”，或从会宁黄小米的详情选择双袋装，再到购物车切换示例配送地区。
 
-直接体验源码可运行 `npm start`，打开 [买家端](http://127.0.0.1:5173/) 或 [商家端](http://127.0.0.1:5173/admin.html)。运行 `npm ci` 与 `npm run build:distribution` 可生成可直接打开的 `qa/distribution/web/index.html`。Android 与 iOS 工程分别使用系统 WebView 和 WKWebView，网页与商品图随安装包一起提供。
+直接体验源码可运行 `npm start`，打开 [买家端](http://127.0.0.1:5173/) 或 [商家端](http://127.0.0.1:5173/admin.html)。运行 `npm ci` 与 `npm run build:web` 可生成可直接打开的 `qa/distribution/installable/index.html`。部署到独立 HTTPS 静态目录后还可添加到主屏幕并在首次缓存后离线重开。Android 与 iOS 工程分别使用系统 WebView 和 WKWebView，网页与商品图随安装包一起提供。
 
 三端演示各自在本机保存数据，无真实支付或物流。既有微信小程序、微信云开发和历史托管站点保持独立，本次扩充的演示目录不会写入云端或覆盖旧版商家记录。
 

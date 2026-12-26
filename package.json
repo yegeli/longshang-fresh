@@ -28,7 +28,8 @@
     "prepare:cloudbase": "node scripts/prepare-cloudbase.mjs",
     "test:cloudbase:runtime": "node tests/cloudbase-runtime-smoke.cjs",
     "build:distribution": "node scripts/build-distribution.mjs",
-    "test:browser": "npm run build:distribution && npm --prefix tools/browser test"
+    "build:web": "node scripts/build-web.mjs",
+    "test:browser": "npm run build:web && npm --prefix tools/browser test"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

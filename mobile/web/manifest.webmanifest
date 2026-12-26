@@ -1,0 +1,21 @@
+{
+  "id": "./index.html",
+  "name": "陇上鲜集 · 西北特产",
+  "short_name": "陇上鲜集",
+  "description": "逛西北特产、按产区选好物，在本机体验购物、配送与订单管理。",
+  "lang": "zh-CN",
+  "start_url": "./index.html#/home",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#104a39",
+  "background_color": "#f9f8f4",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "特产馆", "url": "./index.html#/specialties" },
+    { "name": "逛产区", "url": "./index.html#/regions" },
+    { "name": "购物车", "url": "./index.html#/cart" }
+  ]
+}
