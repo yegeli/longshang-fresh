@@ -54,3 +54,4 @@ mobile/**/DerivedData/
 *.ipa
 *.aab
 *.apk
+/public/downloads/

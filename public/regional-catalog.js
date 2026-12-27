@@ -1,5 +1,5 @@
-// The web and bundled app demos share these examples. Server and mini-program
-// seed operations still use BASE_CATALOG, never this local display catalogue.
+// Shared templates for the local demo and an administrator's explicit server
+// import. A cloud storefront always reads its products and stock from the API.
 import { BASE_CATALOG, normalizeCatalogProduct } from './model.js';
 
 export const CATEGORY_NAMES = Object.freeze({
@@ -36,7 +36,7 @@ function specialty({ place, form, packaging, steps, small, family, ...details })
   });
 }
 
-export const LOCAL_CATALOG = Object.freeze([
+export const REGIONAL_CATALOG = Object.freeze([
   ...BASE_CATALOG.map(item => normalizeCatalogProduct({ ...item, image: `assets/${item.id}.webp` })),
   specialty({
     id: 'bailan-melon', category: 'fruit', name: '兰州白兰瓜', place: '甘肃 · 兰州',
@@ -329,3 +329,28 @@ export const LOCAL_CATALOG = Object.freeze([
     family: pack('分享盒', '35g × 8 枚', 3590, '独立小包，和家人分着吃')
   })
 ]);
+
+export const LOCAL_CATALOG = REGIONAL_CATALOG;
+export const PRODUCT_IMAGE_ASSETS = Object.freeze([
+  ...BASE_CATALOG.map(item => item.image),
+  'assets/orchard.jpg', 'assets/apple-orchard.jpg', 'assets/apples-hero.jpg',
+  ...REGIONAL_CATALOG.map(item => item.image)
+]);
+
+const templates = new Map(REGIONAL_CATALOG.map(item => [item.id, item]));
+const originalImages = new Map(BASE_CATALOG.map(item => [item.id, item.image]));
+
+// A merchant may have reused a template ID for an entirely different product.
+// Neither prices, stock nor pack sizes are part of this editorial match.
+export function matchesRegionalProduct(product) {
+  const template = templates.get(product?.id);
+  return !!template && product.category === template.category && product.name === template.name;
+}
+
+// Only upgrade a known legacy illustration for display. Leave managed media,
+// manual replacements and order snapshots intact, including on the next save.
+export function displayProductImage(product) {
+  if (product?.image && !product.imageMediaId && product.image === originalImages.get(product.id)
+    && matchesRegionalProduct(product)) return templates.get(product.id).image;
+  return product?.image;
+}

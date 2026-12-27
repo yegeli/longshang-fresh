@@ -1,4 +1,4 @@
-import { BASE_CATALOG, setCatalog, normalizeCatalogProduct } from './model.js';
+import { setCatalog, normalizeCatalogProduct } from './model.js';
 import { LOCAL_CATALOG } from './regional-catalog.js';
 import { initializeCloudMode, isCloudMode, apiRequest, requirePermission, managementScopeKey, requireUnchangedScope, markCloudSynced } from './cloud-client.js';
 
@@ -123,7 +123,7 @@ export function setProductStatus(id, status, options = {}) {
 export function newProductTemplate(id) {
   return JSON.parse(JSON.stringify(normalizeCatalogProduct({
     id, name: '新增特产（模拟）', category: 'fruit', status: 'draft',
-    image: isCloudMode() ? BASE_CATALOG[0].image : LOCAL_CATALOG[0].image,
+    image: LOCAL_CATALOG[0].image,
     origin: '甘肃 · 示例产地（模拟）', subtitle: '认识一份新的家乡好物 · 模拟商品',
     tags: ['新增商品 · 模拟', '规格待核实'],
     summary: '这是新增商品的模拟资料，请填写名称、规格与价格后预览。图片与介绍不代表实际货源。',

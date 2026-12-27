@@ -8,13 +8,18 @@ export ANDROID_ADB_SERVER_PORT=${ANDROID_ADB_SERVER_PORT:-5293}
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 export ADB_LOCAL_TRANSPORT_MAX_PORT=5553 ADB_MDNS_AUTO_CONNECT=0
 
+case ${1:-} in
+  '') image=default; avd=FreshOffline35; check=mobile/android/smoke.sh ;;
+  --online) image=google_apis_playstore; avd=FreshOnline35; check=mobile/android/smoke-online.sh ;;
+  *) echo 'Expected no arguments or --online.' >&2; exit 2 ;;
+esac
 case $(uname -m) in
   arm64|aarch64) abi=arm64-v8a ;;
   x86_64) abi=x86_64 ;;
   *) echo 'Unsupported emulator architecture.' >&2; exit 1 ;;
 esac
-if [[ ! -s "$ANDROID_HOME/system-images/android-35/default/$abi/system.img" ]]; then
-  echo "Install system-images;android-35;default;$abi with sdkmanager first." >&2
+if [[ ! -s "$ANDROID_HOME/system-images/android-35/$image/$abi/system.img" ]]; then
+  echo "Install system-images;android-35;$image;$abi with sdkmanager first." >&2
   exit 1
 fi
 # Check the console, device and adb server ports before starting anything.
@@ -45,10 +50,10 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-echo no | avdmanager create avd -n FreshOffline35 -k "system-images;android-35;default;$abi" -d pixel_5
+echo no | avdmanager create avd -n "$avd" -k "system-images;android-35;$image;$abi" -d pixel_5
 adb -P "$ANDROID_ADB_SERVER_PORT" --one-device "$ANDROID_SERIAL" start-server
 server_started=1
-emulator -avd FreshOffline35 -port "${ANDROID_SERIAL#emulator-}" -cores 2 -memory 2560 -no-window \
+emulator -avd "$avd" -port "${ANDROID_SERIAL#emulator-}" -cores 2 -memory 2560 -no-window \
   -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none \
   -no-metrics >qa/android/emulator.log 2>&1 &
 pid=$!
@@ -57,7 +62,7 @@ for ((i = 0; i < 150; i++)); do
   if [[ $(fresh_adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then
     fresh_adb shell dumpsys webviewupdate >qa/android/webview.txt
     fresh_adb shell input keyevent 82
-    bash mobile/android/smoke.sh
+    bash "$check"
     exit 0
   fi
   sleep 2

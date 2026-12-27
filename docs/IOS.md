@@ -10,7 +10,7 @@
 
 ### iPhone 上使用
 
-**直接使用网页版**。在 Safari 打开上方商城首页。在“分享”中选“添加到主屏幕”，再点“添加”。此方式保留网页入口，不需要下载 IPA。
+**[安装主屏幕 Web App](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/install.html#ios)**。在 Safari 打开上方商城首页，在“共享”里选择“添加到主屏幕”。如有“作为网页 App 打开”选项，请开启后点“添加”。无需安装 IPA。详见 [Apple 安装说明](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) 和[跨端同步指南](ONLINE.md)。
 
 **安装原生应用**。解压 `LongshangOnline-Xcode.zip`，使用装有完整 Xcode 的 Mac。压缩包已带图标。直接从 Git 仓库运行时，先在仓库根目录执行 `bash mobile/ios/online/prepare.sh`。无需安装 npm 依赖。
 

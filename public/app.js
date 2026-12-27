@@ -11,20 +11,38 @@ import { CATEGORY_NAMES } from './regional-catalog.js';
 import { createJourney } from './journey.js';
 import { getBuyerState, refreshBuyerState, mutateBuyerState, clearBuyerState } from './buyer-state-store.js';
 import { refreshStorefront, getStorefrontState, shopForProduct, regionForProduct } from './storefront-store.js';
+import { createRefreshQueue, captureText, restoreText, shoppingFingerprint, offerSnapshot, offerNotice } from './cloud-refresh.js';
 let catalogLoadError='', catalogReady=false, catalogRefreshing=false, catalogPending=false;
 setCatalog([]);
 try { await initializeCatalog(); catalogReady=true; } catch(error) { catalogLoadError=error.message; }
-const initialMediaIssues=await hydrateMedia(CATALOG);
-await refreshBuyerInventory();
-await refreshStorefront({products:CATALOG});
-if(isCloudMode())await refreshBuyerState();
+const [initialMediaIssues] = await Promise.all([
+  hydrateMedia(CATALOG), refreshBuyerInventory(), refreshStorefront({products:CATALOG}),
+  isCloudMode() && refreshBuyerState()
+]);
 
 const app = document.querySelector('#app');
 const tabbar = document.querySelector('#tabbar');
 const modalRoot = document.querySelector('#modal-root');
-const selection = { productId: 'jingtai-apple', variant: 'small', quantity: 1, address: 'gansu' };
-try { const saved=JSON.parse(sessionStorage.getItem('longshang-demo-selection-v2')||'null'); if(saved && getProduct(saved.productId) && ['small','family'].includes(saved.variant) && ADDRESSES.some(a=>a.id===saved.address) && Number.isInteger(saved.quantity) && saved.quantity>=1 && saved.quantity<=10) Object.assign(selection,{productId:saved.productId,variant:saved.variant,quantity:saved.quantity,address:saved.address}); } catch {}
-if(isCloudMode()&&getBuyerState().ready)selection.address=getBuyerState().preferredAddress;
+const selection = {};
+function selectionKey() {
+  if (!isCloudMode()) return 'longshang-demo-selection-v2';
+  const account = getCloudState().session?.user?.id;
+  return account ? 'longshang-cloud-selection-v1:' + encodeURIComponent(account) : '';
+}
+function restoreSelection() {
+  Object.assign(selection, { productId:'jingtai-apple', variant:'small', quantity:1, address:'gansu' });
+  const key = selectionKey();
+  try {
+    const saved = key && JSON.parse(sessionStorage.getItem(key) || 'null');
+    if (saved && getProduct(saved.productId) && ['small','family'].includes(saved.variant)
+      && Number.isInteger(saved.quantity) && saved.quantity >= 1 && saved.quantity <= 10) {
+      Object.assign(selection, { productId:saved.productId, variant:saved.variant, quantity:saved.quantity });
+      if (!isCloudMode() && ADDRESSES.some(a => a.id === saved.address)) selection.address = saved.address;
+    }
+  } catch {}
+  if (isCloudMode() && getBuyerState().ready) selection.address = getBuyerState().preferredAddress;
+}
+restoreSelection();
 let orderFilter = 'all', originCategory = 'fruit';
 let orders = [], persistence = true, submitting = false, modalFocus, toastTimer;
 let afterDraft = { orderId: '', type: 'refund', reason: '', description: '', hasEvidence: false };
@@ -52,13 +70,19 @@ function productBack(id){return productSources.get(id)||(shopForProduct(id)?`sho
 function backRoute(page,id,fallback){return routeSources.get(`${page}/${encodeURIComponent(id)}`)||fallback;}
 function isAncestor(path,from){const seen=new Set();while(from&&!seen.has(from)){if(from===path)return true;seen.add(from);const [page,id]=from.split('/');from=page==='product'?productSources.get(decodeURIComponent(id||'')):routeSources.get(from);}return false;}
 function rememberPosition(){scrollPositions.set(routeKey(),app.scrollTop);if(scrollPositions.size>100)scrollPositions.delete(scrollPositions.keys().next().value);}
-let shoppingRefreshing=false, shoppingPending=false;
+let syncError = '', sessionChecking = false, disconnectedDraft = null;
 let ordersReady = !isCloudMode(), ordersRefreshing = false, ordersError = '', ordersSyncedAt = '';
 let ordersAccount = getCloudState().session?.user?.id || '', orderSyncPending = false, orderMutationRevision = 0;
 const cloudPendingPrefix = 'longshang-cloud-pending-order-v1:';
 const confirmedCartRequests=new Map();
 function buyerAuthLink(signOut = false) {
-  return `/${signOut ? 'signout' : 'signin'}-with-chatgpt?return_to=${encodeURIComponent('/index.html#/orders')}`;
+  const [page, id] = route();
+  let destination = 'orders';
+  if (signOut || page === 'mine') destination = 'mine';
+  else if (page === 'cart-checkout') destination = 'cart';
+  else if (page === 'checkout' && getProduct(selection.productId)) destination = 'product/' + encodeURIComponent(selection.productId);
+  else if (['order','aftersale'].includes(page) && /^DEMO-[A-Z0-9-]{1,100}$/.test(id)) destination = page + '/' + id;
+  return `/${signOut ? 'signout' : 'signin'}-with-chatgpt?return_to=${encodeURIComponent('/index.html#/' + destination)}`;
 }
 function accountPanel() {
   if (!isCloudMode()) return '';
@@ -68,10 +92,11 @@ function accountPanel() {
 function cloudOrderNotice() {
   if (!isCloudMode()) return '';
   const time = ordersSyncedAt ? new Intl.DateTimeFormat('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Shanghai' }).format(new Date(ordersSyncedAt)) : '';
-  return `<div class="order-cloud-status ${ordersError ? 'has-error' : ''}" role="status"><span>${esc(ordersRefreshing ? '正在读取云端订单…' : ordersError || (orderSyncPending ? '订单有更新，点击刷新查看' : `订单与售后已接入云端${time ? ' · '+time+'同步' : ''}`))}</span><button class="text-link" data-action="refresh-orders" ${ordersRefreshing ? 'disabled' : ''}>${ordersRefreshing ? '读取中' : '刷新订单'}</button>${getPendingCloudOrder() ? '<button class="text-link" data-action="retry-pending-order">确认上次下单结果</button>' : ''}</div>`;
+  return `<div class="order-cloud-status ${ordersError ? 'has-error' : ''}" role="status"><span>${esc(ordersRefreshing ? '正在读取云端订单…' : ordersError || (orderSyncPending ? '订单有更新，点击刷新查看' : `订单与售后已接入云端${time ? ' · 上次同步 '+time : ''}`))}</span><button class="text-link" data-action="refresh-orders" ${ordersRefreshing ? 'disabled' : ''}>${ordersRefreshing ? '读取中' : '刷新订单'}</button>${getPendingCloudOrder() ? '<button class="text-link" data-action="retry-pending-order">确认上次下单结果</button>' : ''}</div>`;
 }
 function cloudOrderGate(needsOrders = true) {
   if (!isCloudMode()) return '';
+  if (getCloudState().error) return '<section class="empty-orders"><h2>暂时无法确认登录状态</h2><p>请检查网络后重新读取，购物资料仍保存在云端。</p><button class="primary" data-action="refresh-cloud">重新读取</button></section>';
   if (!getCloudState().session?.user) return `<section class="empty-orders"><div class="empty-illustration">${icon('user',44)}</div><h2>登录后同步订单与售后</h2><p>在手机和电脑登录同一个账号，即可查看同一份模拟记录。不会扣款，不需要填写真实收货资料。</p><a class="primary" href="${buyerAuthLink()}" target="_top">登录账号</a><button class="text-link" data-action="refresh-orders">已登录？重新读取</button></section>`;
   if (needsOrders && !ordersReady) return `<section class="empty-orders"><h2>${ordersError ? '云端订单暂时无法读取' : '正在读取你的云端订单'}</h2><p>${esc(ordersError || '首次读取中，请稍候。')}</p><button class="primary" data-action="refresh-orders" ${ordersRefreshing ? 'disabled' : ''}>重新读取</button></section>`;
   return '';
@@ -118,7 +143,8 @@ async function sendPendingCloudOrder(pending) {
   }
 }
 async function createBuyerCloudOrder(items,address,expectedTotal,expectedPrices,expectedBatches) {
-  if(!getCloudState().session?.user)throw new Error('请先登录，再生成云端模拟订单。');
+  const account = getCloudState().session?.user?.id;
+  if(!account)throw new Error('请先登录，再生成云端模拟订单。');
   const normalized=items.map(({productId,variant,quantity})=>({productId,variant,quantity}));
   const fingerprint=JSON.stringify({items:[...normalized].sort((a,b)=>(a.productId+'::'+a.variant).localeCompare(b.productId+'::'+b.variant)),address});
   let pending=getPendingCloudOrder();
@@ -132,42 +158,82 @@ async function createBuyerCloudOrder(items,address,expectedTotal,expectedPrices,
     if(expectedBatches&&quoted.items.some(item=>expectedBatches[item.productId]!==item.batchId)){await syncBuyerCatalog(true);throw new Error('商品采收批次已更新，请核对新的批次信息后再次下单。');}
     const priceMismatch=expectedPrices&&quoted.items.some(item=>expectedPrices[`${item.productId}::${item.variant}`]!==item.unitPrice);
     if(quoted.total!==expectedTotal||priceMismatch) { await syncBuyerCatalog(true); throw new Error('商品价格或运费已更新，请核对最新金额后再次点击生成订单；本次尚未下单。'); }
-    pending={userId:getCloudState().session.user.id,fingerprint,fromCart:route()[0]==='cart-checkout',request:{items:normalized,address,expectedTotal:quoted.total,productVersions:quoted.productVersions,inventoryVersions:quoted.inventoryVersions,idempotencyKey:createOrderRequestKey()}};
+    if (account !== getCloudState().session?.user?.id || needsSessionCheck) throw new Error('请重新核对登录状态与订单，尚未提交。');
+    pending={userId:account,fingerprint,fromCart:route()[0]==='cart-checkout',request:{items:normalized,address,expectedTotal:quoted.total,productVersions:quoted.productVersions,inventoryVersions:quoted.inventoryVersions,idempotencyKey:createOrderRequestKey()}};
     rememberPendingCloudOrder(pending);
   }
   try { return await sendPendingCloudOrder(pending); } catch(error) { if(['stock_insufficient','quote_changed'].includes(error.code))await syncBuyerCatalog(true);throw error; }
 }
-async function refreshBuyerOrders(manual = false) {
-  if(!isCloudMode()||ordersRefreshing)return;
-  ordersRefreshing=true;
-  const before=JSON.stringify(orders);
-  const mutationAtStart=orderMutationRevision,draftAtStart={orderId:afterDraft.orderId,expectedVersion:afterDraft.expectedVersion};
+function resetBuyer(account, lostConnection = false) {
+  if (account === ordersAccount) {
+    if (!lostConnection) disconnectedDraft = null;
+    return false;
+  }
+  if (lostConnection && ordersAccount) {
+    // Keep an interrupted draft only in memory. Never show it to an unverified
+    // session or a different account, even if both opened the very same URL.
+    captureAfterDraft();
+    disconnectedDraft = { account: ordersAccount, draft: afterDraft, messages: [...chat],
+      route: routeKey(), text: captureText(document), scroll: app.scrollTop };
+  }
+  const resume = !lostConnection && disconnectedDraft?.account === account ? disconnectedDraft : null;
+  if (!lostConnection) disconnectedDraft = null;
+  ordersAccount = account;
+  orders = [];
+  ordersReady = false;
+  ordersSyncedAt = ordersError = '';
+  orderFilter = 'all';
+  orderSyncPending = false;
+  displayedCheckout = null;
+  confirmedCartRequests.clear();
+  clearBuyerState();
+  restoreSelection();
+  experience.applyBuyerState();
+  afterDraft = resume?.draft || { orderId:'', type:'refund', reason:'', description:'', hasEvidence:false };
+  chat.splice(0, chat.length, ...(resume?.messages || []));
+  document.querySelector('#header-search')?.reset();
+  closeModal();
+  // Remove private information immediately, before the next account's GETs.
+  render(true, true);
+  return resume || true;
+}
+
+async function readBuyerOrders(account, task) {
+  if (!account) return;
+  const revision = orderMutationRevision, draft = { ...afterDraft };
   try {
-    await initializeCloudMode({force:true});
-    const account=getCloudState().session?.user?.id||'';
-    const accountChanged=account!==ordersAccount;
-    if(accountChanged){clearBuyerState();selection.address='gansu';orders=[];ordersAccount=account;ordersReady=false;ordersSyncedAt='';afterDraft={orderId:'',type:'refund',reason:'',description:'',hasEvidence:false};closeModal();render(true);await experience.refresh();}
-    if(!account){orders=[];ordersReady=false;ordersError='';if(manual||accountChanged)render(true);return;}
-    const loaded=await loadCloudOrders();
-    if(account!==getCloudState().session?.user?.id)return;
-    let incoming=loaded.orders;
-    const [page,id]=route();
-    if(['order','aftersale'].includes(page)&&id&&!incoming.some(order=>order.id===id)){
-      try{const detail=await loadCloudOrder(id);incoming=[detail,...incoming];}catch(error){if(error.status!==404)throw error;}
+    const loaded = await loadCloudOrders();
+    if (account !== getCloudState().session?.user?.id) return;
+    const incoming = new Map(loaded.orders.map(order => [order.id, order]));
+    const [page, id] = route();
+    if (['order', 'aftersale'].includes(page) && id && !incoming.has(id)) {
+      try { incoming.set(id, await loadCloudOrder(id)); }
+      catch (error) { if (error.status !== 404) throw error; }
     }
-    if(account!==getCloudState().session?.user?.id)return;
-    // Reads may have begun before a successful checkout or after-sale write.
-    // Orders have no delete operation, so retain confirmed IDs and the highest
-    // version instead of replacing newer local acknowledgements with old reads.
-    const merged=new Map(incoming.map(order=>[order.id,order]));
-    for(const current of orders){const loadedOrder=merged.get(current.id);if(!loadedOrder||current.version>loadedOrder.version)merged.set(current.id,current);}
-    const busy=submitting||modalRoot.children.length||document.activeElement?.matches('input,textarea,select');
-    orders=[...merged.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));ordersReady=true;ordersError='';ordersSyncedAt=loaded.lastSyncedAt||new Date().toISOString();
-    if(manual&&mutationAtStart===orderMutationRevision&&afterDraft.orderId===draftAtStart.orderId&&afterDraft.expectedVersion===draftAtStart.expectedVersion&&afterDraft.orderId){const latest=orders.find(order=>order.id===afterDraft.orderId);if(latest)afterDraft.expectedVersion=latest.version;}
-    if(manual||accountChanged||!busy){captureAfterDraft();orderSyncPending=false;render(true);}else if(before!==JSON.stringify(orders))orderSyncPending=true;
-    if(manual)toast('已读取最新云端订单与售后记录');
-  }catch(error){ordersError=error.message;if(!getCloudState().session?.user||[401,403].includes(error.status)){orders=[];ordersReady=false;afterDraft={orderId:'',type:'refund',reason:'',description:'',hasEvidence:false};}if(manual||!ordersReady)render(true);if(manual)toast(error.message);}
-  finally{ordersRefreshing=false;const current=route()[0];if(!submitting&&!modalRoot.children.length&&!document.activeElement?.matches('input,textarea,select')&&['orders','order','aftersale','mine'].includes(current))render(true);}
+    if (account !== getCloudState().session?.user?.id) return;
+    // A delayed read must not roll back a confirmed checkout or after-sale.
+    for (const current of orders) {
+      const loadedOrder = incoming.get(current.id);
+      if (!loadedOrder || current.version > loadedOrder.version) incoming.set(current.id, current);
+    }
+    orders = [...incoming.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    ordersReady = true;
+    ordersError = '';
+    ordersSyncedAt = loaded.lastSyncedAt || new Date().toISOString();
+    if (task.manual && revision === orderMutationRevision && draft.orderId &&
+      JSON.stringify(draft) === JSON.stringify(afterDraft)) {
+      const latest = incoming.get(draft.orderId);
+      if (latest) afterDraft.expectedVersion = latest.version;
+    }
+  } catch (error) {
+    if (account !== getCloudState().session?.user?.id) return;
+    ordersError = error.message;
+    if ([401, 403].includes(error.status)) {
+      orders = [];
+      ordersReady = false;
+      ordersSyncedAt = '';
+    }
+  }
 }
 function route(){try{return(location.hash.slice(2)||'home').split('/').map(decodeURIComponent);}catch{return ['not-found'];}}
 function nav(path,{restore=false}={}){const previous=routeKey();rememberPosition();closeModal();if(!restore&&/^(region|shop)\//.test(path)&&path!==previous){if(isAncestor(path,previous))restore=true;else{routeSources.set(path,previous);if(routeSources.size>100)routeSources.delete(routeSources.keys().next().value);}}navigationIntent={path,restore};if(location.hash===`#/${path}`){render(restore);navigationIntent=null;}else location.hash=`/${path}`;}
@@ -353,18 +419,21 @@ function afterSaleHistory(order){const history=order.afterSaleHistory;if(!Array.
 function support(id){const o=orders.find(o=>o.id===id);return `${title('客服与帮助',o?`order/${id}`:'orders')}<section class="support-page"><div class="support-profile"><span>${icon('chat',26)}</span><div><h1>陇上鲜集 · 演示客服</h1><p>本地自动回复，没有接入人工客服</p></div></div>${o?`<div class="surface linked-order"><span class="eyebrow">正在咨询这笔演示订单</span>${miniProduct(o)}<button class="text-link" data-action="aftersale" data-id="${o.id}">进入该订单售后 ${icon('arrow',13)}</button></div>`:''}<div class="surface"><h2>第一次使用？</h2><p class="body-copy">按步骤体验选购、发货、确认收货和售后。</p><button class="text-link" data-action="navigate" data-route="walkthrough">查看完整体验指南</button></div><div class="support-greeting"><span class="mini-logo">陇</span><p>你好，选好物之前想了解什么？<br>可以点下面的问题，也可以输入一句模拟咨询。</p></div><div class="faq-list">${FAQs.map((f,i)=>`<button data-action="faq" data-faq="${i}">${f.q}${icon('arrow',14)}</button>`).join('')}</div><div class="chat-log" aria-live="polite">${chat.map(m=>`<div class="chat-message ${m.role}">${m.role==='assistant'?'<small>演示自动回复</small>':''}<p>${esc(m.text)}</p></div>`).join('')}</div><div class="support-bottom-note">咨询内容仅在当前页面会话中显示，不会发送给商家。<br>请勿输入姓名、电话或其他个人信息。</div></section><form class="chat-compose" id="chat-form"><input name="message" aria-label="输入模拟咨询" maxlength="300" placeholder="输入模拟问题…" autocomplete="off" required><button type="submit" class="primary">发送</button></form>`;}
 const pageTitles = {home:'逛好物',regions:'逛产区',region:'产区详情',shops:'采购者店铺',shop:'采购者店铺',search:'搜索好物',specialties:'特产馆',guide:'特产详情',collection:'好物专题',cart:'购物车','cart-checkout':'确认订单',mine:'我的',preferences:'使用设置',walkthrough:'完整体验指南',favorites:'我的收藏',history:'浏览足迹',origin:'看产地',product:'好物详情',checkout:'确认订单',orders:'我的订单',order:'订单详情',aftersale:'订单售后',support:'客服与帮助'};
 
-function render(preserve = false) {
+function render(preserve = false, accountChanged = false) {
+  catalogPending = orderSyncPending = false;
   renderSyncNotice();
   const [page, id] = route();
   if (!catalogReady && !['orders','order','aftersale','mine','support'].includes(page)) {
     app.innerHTML = `<section class="empty-orders"><div class="empty-illustration">${icon('leaf',52)}</div>
       <h2>商品资料暂时无法读取</h2><p>${esc(catalogLoadError||'请稍后重新读取。')}</p>
       <button class="primary" data-action="refresh-cloud">重新读取</button></section>`;
+    app.dataset.page = page;
+    updateNavigation();
     tabbar.hidden = true;
     return;
   }
   const scroll = app.scrollTop;
-  experience.beforeRender(page,id);
+  experience.beforeRender(page,id,{ accountChanged });
   journey.beforeRender?.(page,id);
   const views = {
     home, origin, product:() => product(id||selection.productId), checkout, orders:orderList,
@@ -382,7 +451,11 @@ function render(preserve = false) {
       : emptyState('页面暂未找到','可以从首页重新选择产区、采购者或商品。');
     app.innerHTML = notice + body;
   }
-  try { sessionStorage.setItem('longshang-demo-selection-v2', JSON.stringify(selection)); } catch {}
+  try {
+    const key = selectionKey();
+    const { productId, variant, quantity } = selection;
+    if (key) sessionStorage.setItem(key, JSON.stringify(isCloudMode() ? { productId, variant, quantity } : selection));
+  } catch {}
   app.dataset.page = page;
   updateNavigation();
   tabbar.hidden = !['home','specialties','regions','region','shops','shop','search','origin','cart','mine','orders'].includes(page);
@@ -470,13 +543,13 @@ const experience=createExperience({selection,nav,route,toast,render,productCard,
 });
 const journey=createJourney({catalog:()=>CATALOG,getProduct,productCard,title,nav,render,availability,imageFor,videoFor,videoBlock,backRoute});
 let pendingJump='';
-document.addEventListener('click',async event=>{if(event.target.classList.contains('modal-overlay')){closeModal();return;}const button=event.target.closest('[data-action]');if(!button||button.disabled)return;const d=button.dataset;if(await journey.handleClick(d,button))return;if(await experience.handleClick(d,button))return;switch(d.action){
+document.addEventListener('click',async event=>{if(event.target.classList.contains('modal-overlay')){closeModal();return;}const button=event.target.closest('[data-action]');if(!button||button.disabled)return;const d=button.dataset;if(blockedWrite(d.action))return;if(await journey.handleClick(d,button))return;if(await experience.handleClick(d,button))return;switch(d.action){
 case 'go-home':nav('home');break;
 case 'go-orders':orderFilter='all';nav('orders');break;
 case 'navigate':nav(d.route);break;
 case 'back':nav(d.route,{restore:true});break;
 case 'origin':{if(route()[0]==='product'){const region=regionForProduct(selection.productId);nav(region?`region/${region.id}`:'regions');}else nav('origin');break;}
-case 'refresh-cloud':await syncBuyerCatalog(true);if(isCloudMode()){await refreshBuyerOrders(true);await syncBuyerShopping(true);}break;
+case 'refresh-cloud':await syncBuyerCatalog(true);break;
 case 'refresh-orders':await refreshBuyerOrders(true);break;
 case 'retry-pending-order':{const pending=getPendingCloudOrder();if(!pending||submitting)break;submitting=true;button.disabled=true;try{const order=await sendPendingCloudOrder(pending);if(pending.fromCart)await experience.removeOrderedItems(pending.request.items,order.id,pending.userId);if(pending.userId!==getCloudState().session?.user?.id)throw new Error('登录账号已变化，请返回原账号查看已生成的订单。');nav(`order/${order.id}`);toast('已确认云端订单，不会重复创建');}catch(error){toast(error.message);}finally{submitting=false;button.disabled=false;render(true);}break;}
 case 'origin-category':originCategory=d.category;render(true);break;
@@ -516,8 +589,8 @@ case 'clear-orders':if(isCloudMode())break;showModal('清空演示订单与售�
 case 'confirm-clear':if(isCloudMode())break;orders=[];persist();afterDraft={orderId:'',type:'refund',reason:'',description:'',hasEvidence:false};orderFilter='all';nav('orders');toast('订单与售后演示记录已清空');break;
 }});
 document.addEventListener('input',event=>{if(event.target.closest('#aftersale-form'))captureAfterDraft();});
-document.addEventListener('change',async event=>{if(await experience.handleChange(event.target))return;if(event.target.closest('#aftersale-form'))captureAfterDraft();});
-document.addEventListener('submit',async event=>{if(journey.handleSubmit(event))return;if(experience.handleSubmit(event))return;if(event.target.id==='aftersale-form'){event.preventDefault();if(submitting)return;captureAfterDraft();const form=event.target;const submit=form.querySelector('[type=submit]');submitting=true;submit.disabled=true;try{refreshStoredOrders();const at=orders.findIndex(o=>o.id===afterDraft.orderId);if(at===-1)throw new Error('这笔订单已被清空，请返回订单列表。');if(isCloudMode()){const order=await mutateCloudOrder(afterDraft.orderId,'aftersale',{expectedVersion:afterDraft.expectedVersion,type:afterDraft.type,reason:afterDraft.reason,description:afterDraft.description,hasEvidence:afterDraft.hasEvidence});acceptCloudOrder(order);}else{orders[at]=createAfterSale(orders[at],afterDraft,newId('AFTER'));persist();}nav(`aftersale/${afterDraft.orderId}`);toast('模拟申请已记录，可查看进度');}catch(e){form.querySelector('#form-error').textContent=e.message;submit.disabled=false;}finally{submitting=false;}}if(event.target.id==='chat-form'){event.preventDefault();const message=String(new FormData(event.target).get('message')||'').trim().slice(0,300);if(message)sendChat(message,answerFor(message));}});
+document.addEventListener('change',async event=>{if(event.target.matches?.('[data-cart-select],[data-cart-all]')&&blockedWrite('x-toggle-all')){event.target.checked=!event.target.checked;return;}if(await experience.handleChange(event.target))return;if(event.target.closest('#aftersale-form'))captureAfterDraft();});
+document.addEventListener('submit',async event=>{if(journey.handleSubmit(event))return;if(experience.handleSubmit(event))return;if(event.target.id==='aftersale-form'){event.preventDefault();if(submitting||blockedWrite('submit-after'))return;captureAfterDraft();const form=event.target;const submit=form.querySelector('[type=submit]');submitting=true;submit.disabled=true;try{refreshStoredOrders();const at=orders.findIndex(o=>o.id===afterDraft.orderId);if(at===-1)throw new Error('这笔订单已被清空，请返回订单列表。');if(isCloudMode()){const order=await mutateCloudOrder(afterDraft.orderId,'aftersale',{expectedVersion:afterDraft.expectedVersion,type:afterDraft.type,reason:afterDraft.reason,description:afterDraft.description,hasEvidence:afterDraft.hasEvidence});acceptCloudOrder(order);}else{orders[at]=createAfterSale(orders[at],afterDraft,newId('AFTER'));persist();}nav(`aftersale/${afterDraft.orderId}`);toast('模拟申请已记录，可查看进度');}catch(e){form.querySelector('#form-error').textContent=e.message;submit.disabled=false;}finally{submitting=false;}}if(event.target.id==='chat-form'){event.preventDefault();const message=String(new FormData(event.target).get('message')||'').trim().slice(0,300);if(message)sendChat(message,answerFor(message));}});
 document.addEventListener('keydown',event=>{const modal=modalRoot.querySelector('.modal');if(!modal)return;if(event.key==='Escape')closeModal();if(event.key==='Tab'){const list=[...modal.querySelectorAll('button:not([disabled]),a[href],input,[tabindex="0"]')];if(event.shiftKey&&document.activeElement===list[0]){event.preventDefault();list.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===list.at(-1)){event.preventDefault();list[0]?.focus();}}});
 // Native Back, iOS edge swipe and the visible back control share one route.
 // Do not replay an old checkout after an order has been submitted.
@@ -544,50 +617,198 @@ document.addEventListener('touchend', event => {
   if (Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.8) journey.handleClick({action:'cover-shift',direction:dx<0?'1':'-1'});
 }, {passive:true});
 document.addEventListener('touchcancel',()=>{ coverTouch = null; },{passive:true});
-window.addEventListener('hashchange',event=>{const destination=routeKey();if(!navigationIntent&&event?.oldURL){try{const previous=new URL(event.oldURL).hash.slice(2)||'home';scrollPositions.set(previous,app.scrollTop);}catch{}}const restore=navigationIntent?navigationIntent.restore:scrollPositions.has(destination);navigationIntent=null;closeModal();render();if(restore)app.scrollTop=scrollPositions.get(destination)||0;if(isCloudMode()&&['orders','order','aftersale','mine','cart','favorites','history','preferences'].includes(route()[0]))void refreshBuyerOrders().then(()=>syncBuyerShopping());app.focus({preventScroll:true});if(pendingJump){document.getElementById(pendingJump)?.scrollIntoView({block:'start'});pendingJump='';}});
+window.addEventListener('hashchange',event=>{const destination=routeKey();if(!navigationIntent&&event?.oldURL){try{const previous=new URL(event.oldURL).hash.slice(2)||'home';scrollPositions.set(previous,app.scrollTop);}catch{}}const restore=navigationIntent?navigationIntent.restore:scrollPositions.has(destination);navigationIntent=null;closeModal();render();if(restore)app.scrollTop=scrollPositions.get(destination)||0;if(isCloudMode())void refreshCloud('route');app.focus({preventScroll:true});if(pendingJump){document.getElementById(pendingJump)?.scrollIntoView({block:'start'});pendingJump='';}});
 window.addEventListener('storage',async event=>{if((event.key===CATALOG_KEY||event.key===null)&&!isCloudMode()){captureAfterDraft();try{readCatalog();const issues=await hydrateMedia(CATALOG);await refreshStorefront({products:CATALOG});refreshStoredOrders();await experience.refresh({refresh:false});render(true);toast(issues?.[0]||'商品资料已更新，请核对当前规格和价格');}catch(error){toast(error.message);}return;}experience.storage(event);if(event.key===STORAGE_KEY&&!isCloudMode()){captureAfterDraft();refreshStoredOrders();render(true);}});
-function renderSyncNotice(){
-  const node=document.querySelector('#catalog-sync');if(!node)return;
-  const cloud=getCloudState();
-  const time=cloud.lastSyncedAt?new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Shanghai'}).format(new Date(cloud.lastSyncedAt)):'';
-  const label=catalogRefreshing?'正在读取商品…':catalogLoadError?'同步失败 · 点击重试':catalogPending?'商品有更新 · 点击查看':isCloudMode()?`云端商品${time?' · '+time+'已同步':''}`:'本机商品演示';
-  node.innerHTML=`<span>${esc(label)}</span><button data-action="refresh-cloud" ${catalogRefreshing?'disabled':''}>${catalogRefreshing?'读取中':'刷新'}</button>`;
-  node.classList.toggle('sync-error',!!catalogLoadError);
+const writes = new Set([
+  'x-add-cart', 'x-quick-add', 'x-cart-quantity', 'x-cart-remove', 'x-toggle-all',
+  'x-select-shop', 'x-favorite', 'x-confirm-clear-history', 'x-retry-cart-cleanup',
+  'x-cart-checkout', 'x-cart-submit', 'checkout', 'submit', 'retry-pending-order',
+  'confirm-receive', 'confirm-cancel', 'confirm-withdraw', 'submit-after', 'select-address'
+]);
+let disconnected = false, needsSessionCheck = false;
+function blockedWrite(action) {
+  if (!isCloudMode() || !writes.has(action)) return false;
+  let warning = '';
+  if (disconnected || getCloudState().error) warning = '云端连接尚未恢复，请刷新后再试。';
+  else if (sessionChecking || needsSessionCheck) warning = '正在核对登录账号，请稍后再试。';
+  else if (catalogLoadError && ['x-add-cart','x-quick-add','x-cart-checkout','x-cart-submit','checkout','submit'].includes(action)) {
+    warning = '商品资料暂时无法确认，请刷新后再选购。';
+  }
+  if (warning) toast(warning);
+  return !!warning;
+}
+
+function renderSyncNotice() {
+  const node = document.querySelector('#catalog-sync');
+  if (!node) return;
+  const cloud = getCloudState();
+  const time = cloud.lastSyncedAt ? new Intl.DateTimeFormat('zh-CN', {
+    hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Shanghai'
+  }).format(new Date(cloud.lastSyncedAt)) : '';
+  const error = disconnected ? '网络已断开，暂不能同步或提交' : syncError || catalogLoadError;
+  const label = catalogRefreshing ? '正在同步…'
+    : error || (catalogPending ? '数据已更新，点击刷新查看'
+      : isCloudMode() ? '云端商城' + (time ? ' · ' + time + ' 已同步' : '') : '本机商品演示');
+  const html = '<span>' + esc(label) + '</span><button data-action="refresh-cloud"' +
+    (catalogRefreshing ? ' disabled>同步中' : error ? '>重试' : '>刷新') + '</button>';
+  if (node.innerHTML !== html) node.innerHTML = html;
+  node.classList.toggle('sync-error', !!error);
   node.hidden = !isCloudMode() && !catalogLoadError && !catalogPending && !catalogRefreshing;
 }
-async function syncBuyerCatalog(manual=false){
-  if(catalogRefreshing)return;
-  catalogRefreshing=true;renderSyncNotice();
-  const before=JSON.stringify(CATALOG),beforeInventory=inventoryFingerprint(),beforeDirectory=JSON.stringify(getStorefrontState());
-  try{
-    if(!catalogReady){await initializeCloudMode({force:true});}
-    await refreshCatalog();await hydrateMedia(CATALOG);await refreshBuyerInventory();await refreshStorefront({products:CATALOG});
-    catalogLoadError='';const first=!catalogReady;catalogReady=true;
-    const changed=before!==JSON.stringify(CATALOG)||beforeInventory!==inventoryFingerprint()||beforeDirectory!==JSON.stringify(getStorefrontState());
-    const busy=document.activeElement?.matches('input,textarea,select')||[...app.querySelectorAll('video')].some(video=>!video.paused);
-    if(first||manual||((changed||catalogPending)&&!busy)){
-      captureAfterDraft();await experience.refresh({refresh:false});catalogPending=false;render(true);
-    }else if(changed)catalogPending=true;
-    if(manual)toast(isCloudMode()?'已读取最新云端商品与素材':'已读取本机演示商品');
-  }catch(error){catalogLoadError=error.message;if(manual)toast(error.message);}
-  finally{catalogRefreshing=false;renderSyncNotice();}
+
+function busyPage() {
+  return document.hidden || submitting || experience.isBusy?.() || getBuyerState().saving ||
+    modalRoot.children.length || document.activeElement?.matches('input,textarea,select,[contenteditable="true"]') ||
+    [...app.querySelectorAll('video')].some(video => !video.paused);
 }
-async function syncBuyerShopping(manual=false){
-  if(!isCloudMode()||shoppingRefreshing)return;
-  shoppingRefreshing=true;
-  const before=JSON.stringify(getBuyerState());
-  try{
-    if(manual)await refreshBuyerOrders();
-    await experience.refresh({manual});
-    const busy=submitting||modalRoot.children.length||document.activeElement?.matches('input,textarea,select')||[...app.querySelectorAll('video')].some(video=>!video.paused);
-    const changed=before!==JSON.stringify(getBuyerState());
-    if(manual||(!busy&&(changed||shoppingPending))){captureAfterDraft();shoppingPending=false;render(true);}else if(changed)shoppingPending=true;
-  }finally{shoppingRefreshing=false;}
+
+function buyerFingerprint() {
+  return JSON.stringify([catalogReady, catalogLoadError, CATALOG, inventoryFingerprint(), getStorefrontState(),
+    shoppingFingerprint(getBuyerState()), ordersReady, ordersError, orders.map(order => [order.id, order.version]),
+    getCloudState().session?.user]);
 }
-function refreshBuyerSession(){void refreshBuyerOrders().then(()=>syncBuyerShopping());}
-window.addEventListener('focus',()=>{if(isCloudMode()){void syncBuyerCatalog();refreshBuyerSession();}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isCloudMode()){void syncBuyerCatalog();refreshBuyerSession();}});
-setInterval(()=>{if(!document.hidden&&isCloudMode()){void syncBuyerCatalog();refreshBuyerSession();}},30000);
+
+function offerChoices() {
+  const [page] = route();
+  if (page === 'product' || page === 'checkout') return [selection];
+  if (page === 'cart' || page === 'cart-checkout') return getBuyerState().cart.filter(row => page === 'cart' || row.selected);
+  return [];
+}
+
+async function readCatalogData() {
+  try {
+    await refreshCatalog();
+    await hydrateMedia(CATALOG);
+    catalogReady = true;
+    catalogLoadError = '';
+  } catch (error) {
+    catalogLoadError = error.message || '商品资料暂时无法读取';
+  }
+}
+
+function readError(account) {
+  const sample = CATALOG.find(isProductAvailable);
+  const buyer = getBuyerState();
+  if (catalogLoadError) return '商品未同步，请重试后再选购';
+  if (sample && availability(sample, sample.variants[0].id).stock === null) return '库存暂时无法读取';
+  if (getStorefrontState().error) return '产区与店铺暂时无法读取';
+  if (account && (!buyer.ready || buyer.error)) return '购物资料待核对，请刷新';
+  if (account && ordersError) return '订单与售后暂时无法读取';
+  return '';
+}
+
+async function readCloud(task) {
+  const initial = task.reason === 'initial';
+  const before = buyerFingerprint();
+  const previous = offerSnapshot(CATALOG, availability);
+  const oldOrders = JSON.stringify(orders.map(order => [order.id, order.version]));
+  let accountChange = false, message = '';
+  catalogRefreshing = ordersRefreshing = true;
+  if (task.manual) renderSyncNotice();
+  try {
+    // Verify the Sites session once, then read independent resources together.
+    // Initial catalog loading has already done this and loaded all but orders.
+    if (!initial) {
+      sessionChecking = true;
+      await initializeCloudMode({force:true});
+      sessionChecking = false;
+    }
+    if (task.stale) return;
+    const cloud = getCloudState();
+    if (cloud.error) throw new Error(cloud.error);
+    needsSessionCheck = false;
+    const account = cloud.session?.user?.id || '';
+    accountChange = resetBuyer(account);
+    await Promise.all([
+      readBuyerOrders(account, task),
+      !initial && readCatalogData(),
+      !initial && refreshBuyerInventory(),
+      !initial && refreshStorefront({products:CATALOG}),
+      !initial && experience.refresh()
+    ]);
+    if (task.stale) return;
+    if (account !== (getCloudState().session?.user?.id || '')) {
+      accountChange = resetBuyer(getCloudState().session?.user?.id || '');
+      syncError = '账号已变化，请重新同步';
+    } else {
+      disconnected = false;
+      syncError = readError(account);
+      const [page] = route();
+      if (!accountChange && !syncError && !initial &&
+        ['home','shop','region','search','specialties','product','checkout','cart','cart-checkout','favorites'].includes(page)) {
+        message = offerNotice(previous, offerSnapshot(CATALOG, availability), offerChoices());
+      }
+    }
+  } catch (error) {
+    // A failed identity check cannot turn the last buyer into a local user.
+    if (sessionChecking || getCloudState().error) accountChange = resetBuyer('', true);
+    syncError = '云端同步失败，请检查网络后重试';
+    if (!catalogReady) catalogLoadError = error.message;
+  } finally {
+    sessionChecking = catalogRefreshing = ordersRefreshing = false;
+    if (task.stale) catalogPending = true;
+  }
+
+  const changed = before !== buyerFingerprint();
+  if (accountChange || task.manual || changed || catalogPending) {
+    if (!accountChange && !task.manual && busyPage()) {
+      catalogPending = true;
+      orderSyncPending = oldOrders !== JSON.stringify(orders.map(order => [order.id, order.version]));
+    } else {
+      const restore = accountChange?.route === routeKey();
+      const text = restore ? accountChange.text : accountChange ? [] : captureText(document);
+      if (!accountChange) captureAfterDraft();
+      render(true, !!accountChange);
+      restoreText(document, text);
+      if (restore) app.scrollTop = accountChange.scroll;
+    }
+  }
+  renderSyncNotice();
+  if (message) toast(message);
+  else if (task.manual) toast(syncError || (ordersAccount ? '已同步商品、库存、购物资料与订单' : '商品与库存已同步，登录后可同步购物资料与订单。'));
+}
+
+const refreshCloud = createRefreshQueue({
+  read: readCloud,
+  visible: () => !document.hidden,
+  idle: () => !busyPage() && !disconnected && document.hasFocus?.() !== false
+});
+function refreshBuyerOrders(manual = false) {
+  if (isCloudMode()) return refreshCloud(manual ? 'manual' : 'read');
+}
+function syncBuyerShopping(manual = false) {
+  return refreshBuyerOrders(manual);
+}
+async function syncBuyerCatalog(manual = false) {
+  if (isCloudMode()) return refreshBuyerOrders(manual);
+  if (catalogRefreshing) return;
+  catalogRefreshing = true;
+  renderSyncNotice();
+  await readCatalogData();
+  if (!catalogLoadError) {
+    await refreshStorefront({products:CATALOG});
+    await experience.refresh({refresh:false});
+    captureAfterDraft();
+    render(true);
+  }
+  catalogRefreshing = false;
+  renderSyncNotice();
+  if (manual) toast(catalogLoadError || '已读取本机演示商品');
+}
+
 render();
-if(isCloudMode())void refreshBuyerOrders();
-if(catalogLoadError||initialMediaIssues?.length)toast(catalogLoadError||initialMediaIssues[0]);
+if (isCloudMode()) {
+  const resume = () => refreshCloud('resume');
+  const suspend = () => { needsSessionCheck = true; refreshCloud.suspend(); };
+  window.addEventListener('focus', resume);
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pageshow', event => { if (event.persisted) return resume(); });
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume());
+  window.addEventListener('offline', () => { suspend(); disconnected = true; renderSyncNotice(); });
+  window.addEventListener('online', () => refreshCloud('online'));
+  // A seller can update the catalog while the buyer never leaves the tab.
+  // Idle visible pages check infrequently and repaint only changed data.
+  setInterval(() => refreshCloud('poll'), 120000);
+  void refreshCloud('initial');
+}
+if (catalogLoadError || initialMediaIssues?.length) toast(catalogLoadError || initialMediaIssues[0]);

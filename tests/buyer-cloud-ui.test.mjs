@@ -1,3 +1,5 @@
+import * as cloudRefresh from '../public/cloud-refresh.js';
+import { guideForProduct, collectionsForProducts } from '../public/specialty-content.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -34,7 +36,7 @@ async function harness({user={id:'buyer-one',name:'模拟买家'},orders=[],quot
   const document={querySelector:key=>elements.get(key)||null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{events[name]=fn;},activeElement:{matches:()=>false},hidden:false,title:'',createElement:()=>element()};
   let hash='#/home';const location={get hash(){return hash;},set hash(value){hash=value.startsWith('#')?value:'#'+value;},origin:'https://example.test'};
   const cloud=()=>({mode:'cloud',session:{user:currentUser,canManage:false},lastSyncedAt:'',error:''});
-  const deps={...model,marketCard,renderStoreHeader,CATEGORY_NAMES,esc,icon,document,location,window:{addEventListener:(name,fn)=>{windowEvents[name]=fn;}},sessionStorage,localStorage:{getItem:key=>{if(key===model.STORAGE_KEY)localOrderReads.push(key);return null;},setItem(){throw new Error('Cloud orders must not write localStorage');}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,crypto:globalThis.crypto,
+  const deps={...cloudRefresh,...model,marketCard,renderStoreHeader,CATEGORY_NAMES,esc,icon,document,location,window:{addEventListener:(name,fn)=>{windowEvents[name]=fn;}},sessionStorage,localStorage:{getItem:key=>{if(key===model.STORAGE_KEY)localOrderReads.push(key);return null;},setItem(){throw new Error('Cloud orders must not write localStorage');}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,crypto:globalThis.crypto,
     getBuyerState,refreshBuyerState,clearBuyerState:()=>{buyerState={...buyerState,cart:[],favorites:[],recent:[],ready:false};},mutateBuyerState:async transform=>{buyerState={...buyerState,...transform(copy(buyerState))};return getBuyerState();},
     refreshStorefront:async()=>getStorefrontState(),getStorefrontState,shopForProduct,regionForProduct,createJourney:api=>createJourney({...api,getStorefrontState}),
     refreshBuyerInventory:()=>inventoryReader(),inventoryFor:()=>batch,availability:()=>({available:stock>0,stock,message:stock?'可售20份':'该规格暂时缺货'}),inventoryFingerprint:()=>'',initializeCatalog:async()=>model.BASE_CATALOG,readCatalog:()=>model.BASE_CATALOG,refreshCatalog:async()=>model.BASE_CATALOG,CATALOG_KEY:'catalog',hydrateMedia:async()=>[],imageFor:p=>p?.image||'assets/apples.jpg',videoFor:()=>'',mediaErrorFor:()=>'',isCloudMode:()=>true,getCloudState:cloud,initializeCloudMode:async()=>cloud(),
@@ -146,7 +148,7 @@ function cartHarness(cloudMode=true){
   const initial=[{productId:'jingtai-apple',variant:'small',quantity:1,selected:true},{productId:'goji',variant:'small',quantity:2,selected:false}];
   const values=new Map([[model.CART_KEY,JSON.stringify(initial)]]),calls=[],notices=[];
   const storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)};
-  const factory=loadExperience({...model,esc,icon,localStorage:storage,isCloudMode:()=>cloudMode,getCloudState:()=>({session:{user:{id:'buyer-one'}}}),imageFor:p=>p?.image,SPECIALTY_GUIDES:[],COLLECTIONS:[]});
+  const factory=loadExperience({...model,esc,icon,localStorage:storage,isCloudMode:()=>cloudMode,getCloudState:()=>({session:{user:{id:'buyer-one'}}}),imageFor:p=>p?.image,guideForProduct,collectionsForProducts});
   let fail=true,localOrders=0,path='cart-checkout';
   const api={getStorefrontState:()=>({ready:true,error:''}),shopForProduct:()=>({id:'shop-test',name:'模拟采购者',preview:false}),availability:()=>({available:true,stock:20,message:'可售20份'}),inventoryFor:()=>null,selection:{address:'gansu'},route:()=>[path],nav:value=>{path=value;},toast:value=>notices.push(value),render(){},updateTabs(){},title:()=>'',miniProduct:()=>'',newId:()=> 'DEMO-LOCAL-CART',addOrder:()=>{localOrders++;},createCloudOrder:async(...args)=>{calls.push(args);if(fail)throw new Error('temporary network failure');return makeOrder();}};
   const state=()=>({cart:JSON.parse(values.get(model.CART_KEY)),favorites:[],recent:[],preferredAddress:'gansu',ready:true,error:'',accountId:'buyer-one',version:1});

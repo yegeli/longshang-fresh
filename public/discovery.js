@@ -100,35 +100,37 @@ function inPriceRange(price, range) {
 // The oldest seeds are all from the same town. Give each category an
 // in-stock place in the first row(s), preferring a different area each time.
 // No product id, shop name, price or sales figure is used as a ranking signal.
-function categoryPicks(result, regions) {
-  const areaById = new Map();
-  for (const area of regions) {
-    if (!area.preview) for (const id of area.productIds) areaById.set(id, area.id);
-  }
+function categoryPicks(result, areaById) {
   const groups = new Map(), areas = new Set(), picks = new Set();
-  for (const { product, price } of result) {
-    if (price === undefined) continue;
+  const ready = result.filter(item => item.price !== undefined);
+  // An entirely unconfigured catalog is still browsable. No action or price
+  // filter can treat these products as orderable without confirmed inventory.
+  for (const { product } of ready.length ? ready : result) {
     if (!groups.has(product.category)) groups.set(product.category, []);
     groups.get(product.category).push(product);
   }
   for (const group of groups.values()) {
-    const pick = group.find(p => !areas.has(areaById.get(p.id))) || group[0];
+    const pick = group.find(p => !areas.has(areaById.get(p.id)?.id)) || group[0];
     picks.add(pick);
-    areas.add(areaById.get(pick.id));
+    areas.add(areaById.get(pick.id)?.id);
   }
+  for (const { product } of ready) picks.add(product);
   for (const { product } of result) picks.add(product);
   return [...picks];
 }
 
 export function filterSpecialties(products, filters, availability, regions = []) {
   const { category = 'all', query = '', region = 'all', price = 'all', sort = 'default', inStock = false } = filters;
-  const area = regions.find(place => !place.preview && place.id === region);
-  const ids = region === 'all' ? null : new Set(area?.productIds ?? []);
+  const areaById = new Map();
+  for (const area of regions) {
+    if (!area.preview) for (const id of area.productIds) areaById.set(id, area);
+  }
   const result = [];
   for (const product of products) {
     if (!isProductAvailable(product) || (category !== 'all' && category !== product.category)) continue;
-    if (ids && !ids.has(product.id)) continue;
-    if (query && !matchesProduct(product, query)) continue;
+    const area = areaById.get(product.id);
+    if (region !== 'all' && area?.id !== region) continue;
+    if (query && !matchesProduct(product, query, [area?.name, area?.province])) continue;
     const variant = cheapestAvailableVariant(product, availability);
     if ((inStock && !variant) || !inPriceRange(variant?.price, price)) continue;
     result.push({ product, price: variant?.price });
@@ -140,7 +142,7 @@ export function filterSpecialties(products, filters, availability, regions = [])
       return direction * (a.price - b.price);
     });
   } else if (category === 'all' && region === 'all' && !query && !inStock && price === 'all') {
-    return categoryPicks(result, regions);
+    return categoryPicks(result, areaById);
   }
   return result.map(item => item.product);
 }

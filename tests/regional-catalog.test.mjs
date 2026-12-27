@@ -5,8 +5,13 @@ import {
   BASE_CATALOG, CATALOG, addToCart, createCartOrder, createOrder, getProduct,
   normalizeCatalogProduct, quote, quoteCart, setCatalog, validOrders
 } from '../public/model.js';
-import { CATEGORY_NAMES, LOCAL_CATALOG } from '../public/regional-catalog.js';
-import { COLLECTIONS, SPECIALTY_GUIDES } from '../public/specialty-content.js';
+import {
+  CATEGORY_NAMES, LOCAL_CATALOG, REGIONAL_CATALOG, PRODUCT_IMAGE_ASSETS,
+  displayProductImage, matchesRegionalProduct
+} from '../public/regional-catalog.js';
+import {
+  COLLECTIONS, SPECIALTY_GUIDES, collectionsForProducts, guideForProduct
+} from '../public/specialty-content.js';
 import { buildStorefront, localStorefront } from '../public/storefront-data.js';
 import {
   CATALOG_KEY, newProductTemplate, readCatalog, saveProduct, setProductStatus
@@ -59,6 +64,66 @@ test('all products, story covers and region covers reference local image files',
       assert.equal(data.readUInt16BE(0), 0xffd8, path);
     }
   }
+});
+
+test('shared templates allow the original assets and all 24 photos, without modifying legacy data', async () => {
+  assert.equal(REGIONAL_CATALOG, LOCAL_CATALOG);
+  assert.ok(Object.isFrozen(PRODUCT_IMAGE_ASSETS));
+  assert.equal(PRODUCT_IMAGE_ASSETS.length, 33);
+  assert.equal(new Set(PRODUCT_IMAGE_ASSETS).size, PRODUCT_IMAGE_ASSETS.length);
+  for (const path of PRODUCT_IMAGE_ASSETS) {
+    const data = await readFile(new URL('../public/' + path, import.meta.url));
+    assert.ok(data.length > 0, path);
+  }
+  for (const item of REGIONAL_CATALOG) {
+    assert.ok(PRODUCT_IMAGE_ASSETS.includes(item.image));
+    assert.equal(displayProductImage(item), item.image);
+  }
+  for (const item of BASE_CATALOG) {
+    const original = structuredClone(item);
+    assert.ok(PRODUCT_IMAGE_ASSETS.includes(item.image));
+    assert.equal(displayProductImage(item), 'assets/' + item.id + '.webp');
+    for (const change of [
+      { imageMediaId: 'MEDIA-ORIGINAL' }, { id: 'different-id' }, { name: item.name + '加工品' },
+      { category: 'snack' }, { image: 'assets/cover-orchard.webp' }
+    ]) {
+      const custom = { ...item, ...change };
+      assert.equal(displayProductImage(custom), custom.image);
+    }
+    assert.deepEqual(item, original);
+  }
+  assert.equal(displayProductImage({ productId: 'goji', product: '景泰干枸杞', image: 'assets/goji.jpg' }), 'assets/goji.jpg');
+  assert.equal(displayProductImage(null), undefined);
+});
+
+test('guide links and collection covers follow actual public products, including merchant edits and omissions', () => {
+  const [apple, goji, pear] = BASE_CATALOG;
+  const changed = {
+    ...goji, image: apple.image, imageMediaId: 'MEDIA-REPLACEMENT',
+    variants: goji.variants.map(variant => ({ ...variant, price: 1234, label: '商家规格' }))
+  };
+  assert.deepEqual(ids(collectionsForProducts(REGIONAL_CATALOG)), ids(COLLECTIONS));
+  for (const product of REGIONAL_CATALOG) assert.equal(guideForProduct(product).id, product.id);
+  assert.ok(matchesRegionalProduct(changed));
+  assert.equal(guideForProduct(changed).id, goji.id);
+  assert.equal(guideForProduct(null), null);
+  assert.deepEqual(collectionsForProducts([]), []);
+  const unrelated = [
+    { ...apple, status: 'offline' }, { ...pear, status: 'draft' },
+    { ...apple, id: 'custom-apple' }, { ...goji, category: 'grain' },
+    { ...apple, name: apple.name + '汁' }
+  ];
+  for (const item of unrelated) assert.equal(guideForProduct(item), null);
+  assert.deepEqual(collectionsForProducts(unrelated), []);
+  const [collection] = collectionsForProducts([apple, changed]).filter(set => set.id === 'gift-share');
+  assert.deepEqual(collection.productIds, [apple.id, goji.id]);
+  assert.equal(collection.coverId, changed.id, 'cover identity survives a shared fallback illustration');
+  assert.equal(collection.image, changed.image);
+  const [fruit] = collectionsForProducts([{ ...apple, status: 'offline' }, pear]);
+  assert.deepEqual(fruit.productIds, [pear.id]);
+  assert.equal(fruit.coverId, pear.id);
+  assert.equal(fruit.image, pear.image);
+  assert.equal(COLLECTIONS[0].productIds[0], apple.id);
 });
 
 test('each specialty has a buying guide, two related products and at least one matching collection', () => {

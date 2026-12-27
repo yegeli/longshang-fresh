@@ -183,6 +183,18 @@ test('search forms create encoded reloadable routes and support products, origin
   assert.deepEqual(ui.productIds(), ['goji']);
 });
 
+test('a place in a multi-region shop name does not change the origin of unrelated products', () => {
+  const data = fixture();
+  data.directory.shops[2].name = '景泰好物示范店';
+  const ui = new JourneyDOM(data);
+  ui.submit('景泰');
+  assert.deepEqual(ui.productIds(), ['apple', 'goji']);
+  ui.submit('景泰 土豆');
+  assert.deepEqual(ui.productIds(), []);
+  ui.submit('景泰好物示范店');
+  assert.deepEqual(ui.productIds(), ['potato']);
+});
+
 test('search trims, bounds and escapes input without double decoding literal percent sequences', () => {
   const ui = new JourneyDOM();
   ui.submit('  %25 / <img src=x onerror="bad">  ');

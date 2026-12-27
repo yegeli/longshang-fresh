@@ -1,0 +1,42 @@
+name: Verify public store and signed Android download
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  published:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
+      - name: Visit as a new customer and download the public release
+        run: node tools/browser/verify-hosted.mjs
+      - name: Prepare the runner's disposable Android 15 device
+        run: |
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platform-tools' 'emulator' 'build-tools;36.0.0' \
+            'system-images;android-35;google_apis_playstore;x86_64' </dev/null
+      - name: Verify the production signer, install twice and open the store
+        run: bash mobile/android/run-emulator.sh --online
+      - name: Save public checks and the isolated emulator screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-android-online-tests
+          path: qa/online/published/report/
+          if-no-files-found: warn

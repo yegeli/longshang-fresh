@@ -31,6 +31,10 @@ export function regionForOrigin(value) {
     description: '按商品填写的产地展示定边特产与所属采购者。当前内容为模拟，实际货源、合作关系与产地介绍待核实。',
     image: 'assets/potato.jpg', preview: false, productIds: [], shopIds: []
   };
+  return customRegion(origin);
+}
+
+function customRegion(origin) {
   return {
     id: `region-${originHash(origin)}`, name: origin, province: '其他产区', subtitle: '跟着商品认识新的产地',
     description: `按商品标注的“${origin}”归集展示。产区介绍与采购资料为模拟，实际货源待补充核实。`,
@@ -38,9 +42,9 @@ export function regionForOrigin(value) {
   };
 }
 
-// Keep local demo copy and WebP covers out of remote directory responses.
-// In particular, a shop's registered address never sets a product's origin.
-const localRegions = [
+// Web and bundled apps ship these landscapes. The WeChat directory continues
+// to use regionForOrigin and JPGs. A shop's address never sets an item's origin.
+const regionalPlaces = [
   {
     id: 'gansu-jingtai', province: '甘肃', city: '景泰', cover: 'region-jingtai',
     subtitle: '从家乡果园逛到田间菜地',
@@ -88,10 +92,12 @@ const localRegions = [
   }
 ];
 
-function localRegionForOrigin(value) {
-  const origin = typeof value === 'string' ? value : '';
-  const place = localRegions.find(entry => origin.includes(entry.city) && origin.includes(entry.province));
-  if (!place) return regionForOrigin(value);
+function regionalRegionForOrigin(value) {
+  const origin = typeof value === 'string' && value.trim() ? value.trim() : '产地待补充（模拟）';
+  const town = origin.replace(/\s*（模拟(?:产地)?）$/u, '').replace(/[市县]$/u, '');
+  const place = regionalPlaces.find(entry => town === entry.city ||
+    (origin.includes(entry.city) && origin.includes(entry.province)));
+  if (!place) return customRegion(origin);
   const { id, province, city, cover, subtitle, description } = place;
   return {
     id, name: `${province} · ${city}`, province, subtitle, description,
@@ -145,6 +151,34 @@ export function buildStorefront(products, definitions, updatedAt = null, resolve
   return { regions, shops, updatedAt };
 }
 
+// The caller supplies only public rows with server-resolved shop IDs. Never
+// infer missing listings, owners or stock from the illustrative local catalog.
+export function buildRegionalStorefront(products, definitions, updatedAt = null) {
+  const rows = products.filter(product => product.status === undefined || product.status === 'published');
+  const result = buildStorefront(rows, definitions, updatedAt, regionalRegionForOrigin);
+  const byId = new Map(rows.map(product => [product.id, product]));
+  for (const region of result.regions) {
+    if (region.preview || !region.image.endsWith('.webp')) continue;
+    // A seller can reuse template IDs, move a product or remove part of a
+    // collection. Only mention names from the actual visible assortment.
+    const names = region.productIds.map(id => byId.get(id).name).filter(Boolean);
+    region.subtitle = names.length ? names.slice(0, 2).join('、') + (names.length > 2 ? '等' : '') : '按商品标注的产地浏览';
+    region.description = `这 ${region.productIds.length} 款商品都标注了“${region.name}”。点开商品可查看规格、储存方式和采购者。产地与商品为模拟资料，风景图仅作示意。`;
+  }
+  const definitionsById = new Map(definitions.map(shop => [shop.id, shop]));
+  for (const shop of result.shops) {
+    if (shop.preview) continue;
+    if (!definitionsById.get(shop.id).regionLabel && shop.regionIds.length > 1) {
+      shop.regionLabel = `${shop.regionIds.length} 个产区`;
+    }
+    if (!IMAGES.has(byId.get(shop.productIds[0]).image)) {
+      const place = result.regions.find(region => region.id === shop.regionIds[0]);
+      if (place) shop.image = place.image;
+    }
+  }
+  return result;
+}
+
 export function localStorefront(catalog = []) {
   const products = Array.isArray(catalog) ? catalog.filter(product => product?.status === 'published').map(product => ({
     id: product.id, origin: product.origin, image: product.image, shopId: LOCAL_SHOP_ID
@@ -152,7 +186,7 @@ export function localStorefront(catalog = []) {
   const result = buildStorefront(products, [{
     id: LOCAL_SHOP_ID, name: '陇上鲜集示范店', procurementName: '示范采购员', regionLabel: '西北风物精选',
     description: '本机演示店铺，汇集各产区上架的模拟商品。商品与采购资料仅供体验，不代表真实供货关系。'
-  }], null, localRegionForOrigin);
+  }], null, regionalRegionForOrigin);
   const shop = result.shops.find(item => item.id === LOCAL_SHOP_ID);
   if (shop) shop.image = 'assets/cover-orchard.webp';
   return result;

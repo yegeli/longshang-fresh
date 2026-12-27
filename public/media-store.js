@@ -1,3 +1,4 @@
+import { displayProductImage } from './regional-catalog.js';
 import { isCloudMode, apiRequest, requirePermission, managementScopeKey, requireUnchangedScope, cloudMediaUrl } from './cloud-client.js';
 // Local demo uses IndexedDB; cloud mode uses the authenticated media API.
 const DB_NAME = 'longshang-demo-media-v1';
@@ -53,7 +54,7 @@ export async function hydrateMedia(products) {
 }
 
 export function imageFor(product) {
-  return (isCloudMode() && product?.imageMediaId ? cloudMediaUrl(product.imageMediaId) : cache.get(product?.imageMediaId)?.url) || product?.image || 'assets/apples.jpg';
+  return (isCloudMode() && product?.imageMediaId ? cloudMediaUrl(product.imageMediaId) : cache.get(product?.imageMediaId)?.url) || displayProductImage(product) || 'assets/apples.jpg';
 }
 export function videoFor(product) {
   // A missing replacement must never silently play the old footage.

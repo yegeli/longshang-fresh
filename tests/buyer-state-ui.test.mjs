@@ -1,3 +1,4 @@
+import { guideForProduct, collectionsForProducts } from '../public/specialty-content.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -38,7 +39,7 @@ function harness({cloud=true,user={id:'buyer-a',name:'模拟买家'},ready=true,
     if(!consumed.has(orderId)){state.cart=state.cart.flatMap(row=>row.productId===apple.productId&&row.variant===apple.variant&&row.selected?(row.quantity>2?[{...row,quantity:row.quantity-2}]:[]):[row]);consumed.add(orderId);state.version++;}
     return copy(state);
   };
-  const deps={...model,esc,icon,localStorage:storage,sessionStorage,isCloudMode:()=>cloud,getCloudState:()=>({session:{user:currentUser},error:sessionError}),imageFor:product=>product?.image,SPECIALTY_GUIDES:[],COLLECTIONS:[],getBuyerState:()=>copy(state),refreshBuyerState:async()=>{refreshCount++;return copy(state);},mutateBuyerState:mutate,consumeBuyerOrder:consume};
+  const deps={...model,esc,icon,localStorage:storage,sessionStorage,isCloudMode:()=>cloud,getCloudState:()=>({session:{user:currentUser},error:sessionError}),imageFor:product=>product?.image,guideForProduct,collectionsForProducts,getBuyerState:()=>copy(state),refreshBuyerState:async()=>{refreshCount++;return copy(state);},mutateBuyerState:mutate,consumeBuyerOrder:consume};
   const api={selection:{productId:'jingtai-apple',variant:'small',quantity:1,address:'gansu'},route:()=>path.split('/'),nav:value=>{path=value;},render:()=>{renders++;},updateTabs:()=>{updates++;},toast:value=>notices.push(value),getOrders:()=>orders,addressLabel:()=>api.selection.address==='shaanxi'?'陕西示例地区':'甘肃示例地区',accountPanel:()=>'',title:heading=>`<h1>${heading}</h1>`,productCard:product=>`<button data-action="view-product" data-product="${esc(product.id)}">${esc(product.name)}</button>`,availability:()=>({available:true,message:'有货'}),inventoryFor:()=>null,shopForProduct:()=>({id:'shop-demo',name:'景泰模拟店',preview:false}),getStorefrontState:()=>({ready:true,error:''}),miniProduct:()=>'',openOrders:filter=>gates.push(filter),showModal:(heading,body)=>gates.push({heading,body}),closeModal:()=>gates.push('closed'),addOrder:order=>orders.push(order),newId:()=> 'DEMO-LOCAL',createCloudOrder:async()=>{if(orderFailure)throw Error(orderFailure);return {id:'DEMO-CONFIRMED'};},cartCleanupConfirmed:(orderId,account)=>cleanupConfirmed.push([orderId,account])};
   const factory=load({ ...deps, cheapestAvailableVariant });let experience=factory(api);
   return {api,state:()=>copy(state),setState:value=>{state={...state,...copy(value)};},setUser:value=>{currentUser=value;},setSessionError:value=>{sessionError=value;},setHeld:value=>{held=value;},release:()=>deferred.splice(0).forEach(resolve=>resolve()),setMutationFailure:value=>{mutationFailure=value;},setConsumeFailure:value=>{consumeFailure=value;},setConsumeHook:value=>{consumeHook=value;},setOrderFailure:value=>{orderFailure=value;},setPath:value=>{path=value;},path:()=>path,experience,local,localOps,mutations,consumptions,cleanupConfirmed,notices,orders,gates,sessionValues,refreshCount:()=>refreshCount,renders:()=>renders,updates:()=>updates,
@@ -289,6 +290,7 @@ test('cleanup markers are bounded and a blocked session store cannot turn a conf
 test('mine exposes waiting, shipped and received filters and preferences applies only confirmed cloud state',()=>{
   const h=harness();h.orders.push({status:'created'},{status:'created',fulfillment:{status:'shipped'}},{status:'created',fulfillment:{status:'shipped'},receipt:{status:'received'}},{status:'cancelled',fulfillment:{status:'shipped'}},{status:'created',afterSale:{status:'resolved',type:'refund'}});
   const html=h.experience.routes.mine();
+  assert.match(html, /class="phone-install-link" href="\.\/install\.html">安装到手机<\/a>/);
   for(const filter of ['waiting','shipped','received','aftersale'])assert.match(html,new RegExp(`data-filter="${filter}"`));
   assert.match(html,/data-route="preferences"/);assert.match(html,/data-route="walkthrough"/);assert.match(html,/待收货/);assert.match(html,/已完成/);
   h.setState({preferredAddress:'shaanxi'});h.experience.applyBuyerState();
@@ -297,6 +299,7 @@ test('mine exposes waiting, shipped and received filters and preferences applies
 
 test('static mode keeps browser storage and local checkout without invoking cloud writes',async()=>{
   const h=harness({cloud:false,localRows:[apple,goji]});
+  assert.doesNotMatch(h.experience.routes.mine(), /phone-install-link|install\.html/);
   assert.equal(h.experience.count(),5);assert.match(h.experience.routes.favorites(),/仅在本浏览器/);
   await h.click({action:'x-favorite',product:'jingtai-apple'});assert.equal(h.experience.favorites(),2);
   h.setPath('cart-checkout');h.experience.routes['cart-checkout']();await h.click({action:'x-cart-submit'});

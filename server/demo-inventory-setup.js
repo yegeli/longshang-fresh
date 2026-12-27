@@ -27,20 +27,24 @@ async function tokensMatch(actual, expected) {
   return difference === 0;
 }
 
+export async function authorizeSetup(request, secret, expires, header, { sameOrigin, jsonBody, fail }) {
+  const expiry = typeof expires === 'string' ? Date.parse(expires) : NaN, now = Date.now();
+  const enabled = typeof secret === 'string' && /^[a-f0-9]{64}$/i.test(secret) && Number.isFinite(expiry)
+    && new Date(expiry).toISOString() === expires && expiry > now && expiry - now <= 24 * 60 * 60 * 1000;
+  const supplied = request.headers.get(header);
+  if (!enabled || request.method !== 'POST' || !supplied) fail(404, 'not_found', '接口不存在。');
+  if (!/^[a-f0-9]{64}$/i.test(supplied) || !await tokensMatch(supplied, secret)) fail(403, 'setup_forbidden', '一次性配置凭据无效。');
+  sameOrigin(request);
+  if (Object.keys(await jsonBody(request)).length) fail(400, 'setup_invalid', '一次性配置只接受空对象。');
+}
+
 // Explicit maintenance operation, disabled without a short-lived deployment secret.
 // This never runs on reads, login, deployment, catalog initialization or migrations.
 export async function handleDemoInventorySetup(request, env, helpers) {
   if (new URL(request.url).pathname !== PATH) return null;
-  const { requireDB, sameOrigin, jsonBody, fail, json } = helpers;
+  const { requireDB, fail, json } = helpers;
   const secret = env.DEMO_INVENTORY_SETUP_TOKEN, expires = env.DEMO_INVENTORY_SETUP_EXPIRES_AT;
-  const expiry = typeof expires === 'string' ? Date.parse(expires) : NaN, now = Date.now();
-  const enabled = typeof secret === 'string' && /^[a-f0-9]{64}$/i.test(secret) && Number.isFinite(expiry)
-    && new Date(expiry).toISOString() === expires && expiry > now && expiry - now <= 24 * 60 * 60 * 1000;
-  const supplied = request.headers.get('X-Demo-Setup-Token');
-  if (!enabled || request.method !== 'POST' || !supplied) fail(404, 'not_found', '接口不存在。');
-  if (!/^[a-f0-9]{64}$/i.test(supplied) || !await tokensMatch(supplied, secret)) fail(403, 'setup_forbidden', '模拟库存配置凭据无效。');
-  sameOrigin(request);
-  if (Object.keys(await jsonBody(request)).length) fail(400, 'setup_invalid', '一次性模拟库存配置只接受空对象。');
+  await authorizeSetup(request, secret, expires, 'X-Demo-Setup-Token', helpers);
   const db = requireDB(env);
   const completed = await db.prepare('SELECT request_nonce,summary_json FROM setup_operations WHERE operation_key=?').bind(OPERATION).first();
   if (completed) return json({ ...JSON.parse(completed.summary_json), replayed: true });

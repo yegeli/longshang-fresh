@@ -30,7 +30,9 @@ const footer = `
 });`;
 
 async function preparePage(page, script) {
-  const html = await readFile(join(source, page), 'utf8');
+  // A bundled demo has no server or sign-in, and must not register the online worker.
+  const html = (await readFile(join(source, page), 'utf8'))
+    .replace(/<!-- cloud:begin -->[\s\S]*?<!-- cloud:end -->/g, '');
   const pattern = /<script type="module" src="(?:\.\/)?([\w-]+\.js)(?:\?[^"]*)?"><\/script>/;
   if (html.match(pattern)?.[1] !== script) throw new Error('Missing module entry in ' + page);
   const styles = [...html.matchAll(/<link rel="stylesheet" href="(?:\.\/)?([\w-]+\.css)(?:\?[^"]*)?">/g)];

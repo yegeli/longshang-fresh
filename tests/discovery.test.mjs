@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE_CATALOG, CART_KEY, getProduct, setCatalog } from '../public/model.js';
 import { LOCAL_CATALOG, CATEGORY_NAMES } from '../public/regional-catalog.js';
-import { localStorefront } from '../public/storefront-data.js';
+import { buildRegionalStorefront, localStorefront } from '../public/storefront-data.js';
 import { cheapestAvailableVariant, filterSpecialties, matchesProduct } from '../public/discovery.js';
 import { createExperience } from '../public/experience.js';
 
@@ -89,6 +89,24 @@ test('default recommendations introduce all six categories across regions withou
   assert.deepEqual(ids(products).sort(), ids(LOCAL_CATALOG).sort());
   const skip = filterSpecialties(LOCAL_CATALOG, {}, p => ({ available: p.id !== picks[0].id }), regions);
   assert.ok(!skip.slice(0, picks.length).some(p => p.id === picks[0].id));
+});
+
+test('cloud discovery can browse all regions before stock setup, and never prices or sells unconfigured inventory', () => {
+  const rows = LOCAL_CATALOG.map(item => ({ ...item, shopId: 'cloud' }));
+  const { regions } = buildRegionalStorefront(rows, [{ id: 'cloud', name: '测试店铺' }]);
+  const pending = () => ({ available: false, stock: null });
+  const browse = (filters, availability = pending) => filterSpecialties(rows, filters, availability, regions);
+  const products = browse({});
+  assert.equal(products.length, 24);
+  assert.equal(new Set(products.slice(0, 6).map(p => p.category)).size, 6);
+  assert.deepEqual(ids(browse({ query: '甘肃景泰' })).sort(), regions.find(r => r.id === 'gansu-jingtai').productIds);
+  assert.deepEqual(ids(browse({ region: 'gansu-tianshui', query: '甘谷' })), ['gangu-chili']);
+  assert.deepEqual(browse({ inStock: true }), []);
+  assert.deepEqual(browse({ price: 'under20' }), []);
+  const stocked = new Set(['olive-oil', 'gangu-chili', 'longnan-pepper']);
+  const partial = item => ({ available: stocked.has(item.id) });
+  assert.deepEqual(new Set(ids(browse({}, partial).slice(0, 3))), stocked);
+  assert.deepEqual(new Set(ids(browse({ inStock: true }, partial))), stocked);
 });
 
 function harness(t, { products = LOCAL_CATALOG, rows = [], stock = available } = {}) {
@@ -198,6 +216,17 @@ test('editorial shelves limit the first page and page controls preserve category
   await h.click('x-category', { category: 'grain' });
   await h.change('price', '40plus');
   assert.deepEqual(guideIds(), []);
+});
+
+test('a merchant replacement keeps its listing without inheriting old guides, pairings or collection covers', t => {
+  const products = LOCAL_CATALOG.map(p => p.id === 'jingtai-apple' ? { ...p, name: '新上架的西瓜' } : p);
+  const h = harness(t, { products });
+  assert.match(h.render(), /新上架的西瓜/);
+  assert.doesNotMatch(h.render(), /data-route="guide\/jingtai-apple"/);
+  assert.match(h.ui.routes.guide('jingtai-apple'), /暂未收录/);
+  assert.equal(h.ui.detailExtras(getProduct('jingtai-apple')), '');
+  assert.doesNotMatch(h.ui.routes.guide('pear'), /新上架的西瓜/);
+  assert.doesNotMatch(h.ui.routes.collection('fruit-table'), /jingtai-apple|新上架的西瓜/);
 });
 
 test('quick-add uses the lowest available price, keeps detail choices intact and immediately updates the cart', async t => {

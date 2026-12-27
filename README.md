@@ -2,6 +2,14 @@
 
 从甘肃景泰起步的地方特产商城开源项目，逐步连接商品、产地内容、采购与订单服务。
 
+## 2.1 联网版 · Web、Android 和 iOS
+
+[公开商城](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/) · [安装到手机](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/install.html) · [商家后台](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/admin.html) · [联网运行与验收](docs/ONLINE.md)
+
+商城提供 6 个品类、9 个产区、24 款商品与 48 个规格。网页、[Android 正式签名 APK](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/downloads/longshang-fresh-2.1.0.apk) 和 [iPhone 主屏幕 Web App](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/install.html#ios) 访问同一套商品、库存和订单服务。商品可公开浏览，登录同一个账号即可跨端查看购物车与订单。订单处理和库存修改按商家权限控制。
+
+iOS 另提供 [Swift 原生工程](mobile/ios/online)，真机开发安装需要 Apple 签名。全站使用模拟交易，不收费、不寄件。微信小程序与离线版保留各自的数据。
+
 ## 2.0 本机体验版 · Web、Android 和 iOS
 
 [三端运行与验收](docs/THREE-PLATFORM.md) · [Android 工程](docs/ANDROID.md) · [iOS 工程](docs/IOS.md) · [商品与产地示意图清单](public/assets/illustrations.json)
@@ -10,7 +18,7 @@
 
 直接体验源码可运行 `npm start`，打开 [买家端](http://127.0.0.1:5173/) 或 [商家端](http://127.0.0.1:5173/admin.html)。运行 `npm ci` 与 `npm run build:web` 可生成可直接打开的 `qa/distribution/installable/index.html`。部署到独立 HTTPS 静态目录后还可添加到主屏幕并在首次缓存后离线重开。Android 与 iOS 工程分别使用系统 WebView 和 WKWebView，网页与商品图随安装包一起提供。
 
-三端演示各自在本机保存数据，无真实支付或物流。既有微信小程序、微信云开发和历史托管站点保持独立，本次扩充的演示目录不会写入云端或覆盖旧版商家记录。
+2.0 离线体验版在各自设备保存记录，不会向联网版上传本机购物资料。
 
 ## 微信小程序及现有云端
 
@@ -39,15 +47,15 @@ npm run check:miniprogram
 
 后续每个完整阶段都会通过命令提交、推送GitHub并核验CI；源码检查、官方编译、真实微信登录和手机扫码分别记录，不能互相替代。
 
-## 历史网页演示（独立部署）
+## 网页早期版本记录
 
-以下介绍的是旧Sites网页入口，其数据和登录与微信云开发分别部署。
+当前 2.1 联网版沿用原站点的数据库和登录入口，与微信云开发分别部署。
 
 **V1.0 完整模拟业务版：买家逛首页／产区／采购者店铺、收藏与加购、按店下单，采购者模拟发货，买家确认收货并申请售后，后台处理后买家查看结果。登录同一账号可同步购物车、收藏、足迹、示例地区偏好、订单和售后。商品、媒体、库存与商家权限沿用云端服务。不接支付、真实快递或退款，尚未发布为微信小程序。**
 
 2026-11-01 已发布托管版本12，并按用户要求为六款演示商品一次性配置每款20／12份模拟库存。287项测试、74项本机完整流程HTTP检查通过；线上库存已读回确认，配置入口已关闭。
 
-[打开商城演示](https://jingtai-fresh-demo-1031.merry-brush-7565.chatgpt.site/?v=12#/home) · [管理后台](https://jingtai-fresh-demo-1031.merry-brush-7565.chatgpt.site/admin?v=12) · [手机完整体验指南](https://jingtai-fresh-demo-1031.merry-brush-7565.chatgpt.site/?v=12#/walkthrough)。本轮结果见 [云端模拟库存验收](docs/QA-DEMO-STOCK-2026-11-01.md)，完整业务实现见 [完整模拟流程验收](docs/QA-COMPLETE-2026-11-01.md)。历史结果保留在 [V0.9 买家端](docs/QA-BUYER-2026-11-01.md)、[V0.8 库存](docs/QA-INVENTORY-2026-11-01.md)、[V0.7 商家账号](docs/QA-MERCHANTS-2026-11-01.md)等记录中。
+[打开商城演示](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/#/home) · [管理后台](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/admin.html) · [手机完整体验指南](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/#/walkthrough)。本轮结果见 [云端模拟库存验收](docs/QA-DEMO-STOCK-2026-11-01.md)，完整业务实现见 [完整模拟流程验收](docs/QA-COMPLETE-2026-11-01.md)。历史结果保留在 [V0.9 买家端](docs/QA-BUYER-2026-11-01.md)、[V0.8 库存](docs/QA-INVENTORY-2026-11-01.md)、[V0.7 商家账号](docs/QA-MERCHANTS-2026-11-01.md)等记录中。
 
 ## 完整体验一次
 

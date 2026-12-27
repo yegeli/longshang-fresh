@@ -1,0 +1,76 @@
+* { box-sizing:border-box }
+:root { --green:#104a39; --ink:#152f25; --muted:#4f695d; --paper:#faf9f5; --edge:max(16px,4vw); --line:#dce6de }
+body,button { margin:0; color:var(--ink); font:1rem/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif }
+body { background:var(--paper); padding-bottom:env(safe-area-inset-bottom,0) }
+[hidden] { display:none!important }
+a { color:var(--green); text-underline-offset:4px }
+button,a { -webkit-tap-highlight-color:transparent }
+button { cursor:pointer; padding:0; border:0; background:none }
+button:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid #ad6419; outline-offset:4px }
+header { background:#fff; padding-top:env(safe-area-inset-top,0); border-bottom:1px solid var(--line) }
+nav,main { margin:auto; width:min(1040px,100% - var(--edge)*2) }
+nav { display:flex; align-items:center; justify-content:space-between; min-height:74px }
+nav a,.primary { text-decoration:none; font-weight:650 }
+.brand { display:flex; align-items:center; gap:10px; font-size:1.4rem; letter-spacing:.08em }
+.go,.copy { display:inline-flex; align-items:center; justify-content:center; min-height:44px; color:var(--green); font-size:.9375rem; font-weight:600 }
+.go:hover,.copy:hover { text-decoration:underline }
+.orchard { margin:30px auto 0; border-radius:20px; padding:clamp(28px,5vw,62px); background:linear-gradient(90deg,rgba(6,39,27,.99),rgba(10,46,29,.63) 46%,rgba(20,41,20,.06) 84%),url("./assets/cover-orchard.webp") center/cover; color:white; display:flex; align-items:center; justify-content:space-between; gap:20px }
+p,h1,h2,h3,figure { margin:0 }
+.orchard>div { max-width:27em }
+.orchard h1 { font-family:"Songti SC","STSong",serif; font-size:clamp(2.2rem,4.2vw,3.3rem); line-height:1.24; letter-spacing:.05em; margin:.26em 0 }
+.kicker { color:#ffe3aa; font-size:.9375rem; font-weight:650; letter-spacing:.15em }
+figure { flex:none; background:white; color:var(--green); border-radius:15px; padding:10px; text-align:center; font-size:.9rem; font-weight:600 }
+figure img { display:block; image-rendering:pixelated }
+.instructions { display:grid; grid-template-columns:1fr auto; align-items:center; gap:20px; padding-top:36px }
+.instructions h2 { font-size:1.45rem }
+.devices { display:flex; padding:4px; background:#e9eee8; border-radius:26px }
+.devices button { font-size:.9375rem; min-height:43px; padding:0 24px; border-radius:24px; color:var(--green); font-weight:600; flex:1; white-space:nowrap }
+.devices button[aria-pressed=true],.primary { background:var(--green); color:white }
+.device { border:1px solid var(--line); background:white; border-radius:16px; padding:clamp(20px,4vw,42px); grid-column:1/-1 }
+.app,.cta,.download { display:flex; align-items:center; gap:18px }
+.app h3 { font-size:1.3rem; margin-bottom:3px }
+.app p,.note,.download p,ol span,footer,aside { color:var(--muted); font-size:.9375rem }
+.app img { border-radius:18px }
+ol { counter-reset:num; padding:0; margin:24px 0; list-style:none }
+li { counter-increment:num; border-top:1px solid var(--line); padding:20px 0; display:flex; gap:15px; align-items:baseline }
+li:last-child { padding-bottom:0 }
+li:before { content:counter(num); display:inline-grid; flex:none; align-self:flex-start; place-items:center; color:var(--green); background:#e6f1e8; width:30px; height:30px; border-radius:50%; font:600 1rem/1 system-ui }
+li svg { vertical-align:-.24em; color:var(--green) }
+li span { display:block; margin-top:3px }
+.cta,.download { gap:12px 22px; flex-wrap:wrap; margin-top:22px }
+.primary { display:inline-flex; min-height:48px; padding:11px 24px; border-radius:26px; align-items:center; justify-content:center; font-weight:600 }
+.primary:hover { background:#0b372b }
+.note { margin-top:14px }
+.download details { flex-basis:100%; font-size:.9rem; color:var(--muted) }
+.download summary { cursor:pointer; width:fit-content; padding:4px 0 }
+code,#feedback { overflow-wrap:anywhere }
+#feedback { grid-column:1/-1; text-align:center; padding:12px; color:var(--green); background:#ecf2e8; border-radius:12px }
+aside { padding:16px; border-radius:10px; background:#f3f6f0; margin-top:28px }
+footer { text-align:center; padding:26px 2px 40px }
+@media (max-width:700px) {
+  nav { min-height:60px }
+  .brand { font-size:1.16rem }
+  .brand img { width:34px; height:34px }
+  .orchard { margin-top:16px; padding:25px 22px; border-radius:15px; background-position:60%; background-image:linear-gradient(90deg,rgba(4,36,26,.95),rgba(9,42,28,.52)),url("./assets/cover-orchard.webp") }
+  .orchard h1 { font-size:clamp(1.75rem,8vw,2.45rem) }
+  .kicker { font-size:.875rem }
+  .orchard p:last-child { font-size:.96rem; max-width:23em }
+  figure { display:none }
+  .instructions { display:block; padding-top:24px }
+  .instructions h2 { font-size:1.2rem; margin-bottom:10px }
+  .devices { margin-bottom:15px }
+  .devices button { padding:0 10px }
+  .device { padding:19px 16px 22px }
+  .app { gap:12px }
+  .app img { width:54px;height:54px; border-radius:14px }
+  .app h3 { font-size:1.125rem }
+  .app p,.note,.download p,ol span,footer,aside { font-size:.9rem }
+  ol { margin:18px 0 }
+  li { padding:15px 0; gap:10px }
+  li:before { width:25px; height:25px; font-size:.9rem }
+  .primary { width:100% }
+  .cta { justify-content:center; gap:4px 18px }
+  .download { gap:6px }
+  .note,.download p,.download summary { margin-inline:auto; text-align:center }
+  #feedback { margin-top:10px }
+}

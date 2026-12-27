@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readdir, readFile } from 'node:fs/promises';
 import { handleApi } from '../server/cloud-api.js';
 import { BASE_CATALOG, normalizeCatalogProduct } from '../public/model.js';
+import { REGIONAL_CATALOG } from '../public/regional-catalog.js';
 
 const directory = new URL('../drizzle/', import.meta.url);
 const migrations = await Promise.all((await readdir(directory)).filter(name => name.endsWith('.sql')).sort().map(name => readFile(new URL(name, directory), 'utf8')));
@@ -78,6 +79,64 @@ test('only published products of visible owners appear; empty, pending, disabled
   assert.deepEqual(result.shops.filter(shop => !shop.preview), []);
   assert.deepEqual(result.regions.map(region => region.id), ['shaanxi-dingbian']);
   assert.equal(result.updatedAt, null);
+});
+
+test('web and app directory groups existing JPG rows and the 18 additions into nine public regions', async t => {
+  const f = fixture(t);
+  const rows = [...BASE_CATALOG, ...REGIONAL_CATALOG.slice(BASE_CATALOG.length)];
+  for (const product of rows) f.product(product.id, undefined, product);
+  f.DB.queries = [];
+  const result = await f.read();
+  assert.equal(f.DB.queries.length, 1);
+  assert.equal(result.shops.length, 1);
+  assert.equal(result.shops[0].id, opaque('owner-admin-secret'));
+  assert.equal(result.shops[0].regionLabel, '9 个产区');
+  assert.deepEqual(result.shops[0].productIds, rows.map(item => item.id).sort());
+  assert.equal(result.regions.length, 9);
+  assert.deepEqual(new Set(result.regions.map(r => r.province)), new Set(['甘肃', '陕西', '青海', '新疆']));
+  assert.deepEqual(result.regions.flatMap(region => region.productIds).sort(), result.shops[0].productIds);
+  for (const region of result.regions) {
+    assert.equal(region.image, 'assets/region-' + region.id.split('-').at(-1) + '.webp');
+    assert.equal(region.preview, false);
+    assert.deepEqual(region.shopIds, [result.shops[0].id]);
+    assert.ok(region.productIds.every(id => rows.find(p => p.id === id).origin.includes(region.name.split(' · ')[1])));
+  }
+  assert.deepEqual(result.regions.find(region => region.id === 'gansu-tianshui').productIds, ['gangu-chili', 'huaniu-apple']);
+  assert.doesNotMatch(JSON.stringify(result), /shop-local-demo|owner-admin-secret|@private|inventory|stocks|price|shop-preview/);
+  f.DB.sqlite.prepare("UPDATE products SET status='offline' WHERE id IN ('kidney-bean', 'buckwheat', 'millet')").run();
+  const after = await f.read();
+  assert.equal(after.shops.find(shop => !shop.preview).productIds.length, 21);
+  assert.equal(after.regions.find(region => region.id === 'shaanxi-dingbian').preview, true);
+  assert.doesNotMatch(JSON.stringify(after), /gansu-huining|millet|会宁黄小米|定边荞麦米|定边红芸豆/);
+});
+
+test('web region copy follows seller names and origins, without copying hidden rows or guessing a province', async t => {
+  const f = fixture(t);
+  f.merchant('owner-regional', { region: '注册地区', name: '跨区商家' });
+  f.product('millet', 'owner-regional', { name: '商家自选新品', origin: '甘肃省会宁县', image: 'assets/pear.jpg' });
+  f.product('custom', 'owner-regional', { name: '第二种好物', origin: '兰州市（模拟）' });
+  f.product('custom-unknown', 'owner-regional', { name: '另一处', origin: '其他省 · 景泰村' });
+  f.product('hidden', 'owner-regional', { name: '未上架样品', origin: '甘肃省会宁县', status: 'draft' });
+  const result = await f.read();
+  assert.equal(result.shops.find(shop => !shop.preview).regionLabel, '注册地区');
+  const huining = result.regions.find(region => region.id === 'gansu-huining');
+  assert.equal(huining.subtitle, '商家自选新品');
+  assert.deepEqual(huining.productIds, ['millet']);
+  assert.deepEqual(result.regions.find(r => r.id === 'gansu-lanzhou').productIds, ['custom']);
+  assert.equal(result.regions.find(r => r.productIds.includes('custom-unknown')).name, '其他省 · 景泰村');
+  assert.doesNotMatch(JSON.stringify(result), /黄小米|未上架样品|gansu-jingtai|shop-local-demo/);
+});
+
+test('WeChat keeps its original JPG directory and non-buyable Dingbian preview', async t => {
+  const f = fixture(t);
+  for (const product of BASE_CATALOG) f.product(product.id, undefined, product);
+  const response = await handleApi(new Request('https://storefront.example.test/api/v1/storefront'), { DB: f.DB, AUTH_MODE: 'wechat' });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.regions.map(region => region.image), ['assets/apple-orchard.jpg', 'assets/potato.jpg']);
+  assert.equal(result.regions[1].preview, true);
+  assert.deepEqual(result.regions[1].productIds, []);
+  assert.doesNotMatch(JSON.stringify(result), /\.webp|shop-local-demo/);
 });
 
 test('Dingbian is an explicit non-buyable preview until actual published products exist', async t => {

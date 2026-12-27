@@ -62,11 +62,29 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .modal-copy a:not(.merchant-entry) { text-decoration:underline }
 
 /* Cover photos leave the left side quiet for type at a variety of widths. */
-.market-hero { width:100%; min-width:0; max-width:100%; position:relative; isolation:isolate; display:flex; align-items:center; overflow:hidden; border-radius:20px; min-height:320px; aspect-ratio:3.52; color:white; background:#254031; touch-action:pan-y pinch-zoom }
+.market-hero { width:100%; min-width:0; max-width:100%; position:relative; isolation:isolate; display:grid; grid-template-columns:minmax(0,1fr); align-items:center; overflow:hidden; border-radius:20px; min-height:320px; color:white; background:#254031; touch-action:pan-y pinch-zoom }
+/* Use the landscape's ratio as a minimum. Taller copy needs room for the action. */
+.market-hero::before { content:""; grid-area:1/1; width:100%; aspect-ratio:3.52 }
 .market-hero>img, .market-hero::after { position:absolute; z-index:-2; inset:0; width:100%; height:100%; object-position:53% 48% }
 .market-hero::after { content:""; z-index:-1; background:linear-gradient(90deg, #09261b40, #0f281908 56%, transparent) }
-.market-hero.has-custom-image::after { background:linear-gradient(90deg,#09241cde, #0c271a88 50%, #0c271a24) }
-.market-hero-copy { padding:32px 0 48px 6%; max-width:58%; overflow-wrap:anywhere }
+/* Keep upload photos at product scale, leaving the left column for the title. */
+.market-hero.has-custom-image>img {
+  width:57%; left:auto; object-fit:cover; object-position:center;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 36%);
+  mask-image:linear-gradient(to right,transparent,#000 36%);
+}
+.market-hero.has-custom-image::after { background:linear-gradient(90deg,#06271895 5%,#0d271727 52%,transparent 75%) }
+/* The sharp foreground fruit in the orchard's vertical photo is below center. */
+.market-hero.has-custom-image:has(.hero-buy[data-product="jingtai-apple"])>img { object-position:center 80% }
+@media (max-width:700px) {
+  .market-hero.has-custom-image>img { width:68% }
+  .market-hero.has-custom-image::after { background:linear-gradient(90deg,#062718a6 5%,#0d27174d 55%,#0d271705 85%) }
+  .market-hero.has-custom-image:has(.hero-buy[data-product="jingtai-apple"])>img { object-position:center 90% }
+}
+.market-hero-copy { grid-area:1/1; min-width:0; padding:32px 0 48px 6%; max-width:58%; overflow-wrap:anywhere }
+.market-hero-copy .cover-origin > span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.market-hero-copy .cover-origin svg { flex:none }
+.market-hero-copy h1, .market-hero-copy>p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .cover-origin { font-weight:500; display:flex; align-items:center; gap:6px; letter-spacing:.12em; font-size:15px; color:#fff2cf }
 .cover-origin::after { content:""; width:34px; height:1px; margin-left:6px; background:#eacb9788 }
 .market-hero h1 { font-family:var(--serif); font-weight:700; letter-spacing:.06em; line-height:1.27; font-size:clamp(38px, 4vw, 58px); margin:13px 0 10px; text-wrap:balance }
@@ -110,10 +128,12 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .catalog-card .card-view { text-align:left; padding:0; display:flex; flex-direction:column; width:100%; height:100% }
 .card-photo { position:relative; width:100%; aspect-ratio:1.42; background:#ecece4; display:block; overflow:hidden }
 .card-photo img { width:100%; height:100%; object-fit:cover; transition:transform .38s ease }
-.card-location { display:flex; align-items:center; gap:3px; max-width:calc(100% - 72px); position:absolute; bottom:11px; left:12px; border-radius:15px; background:#1a3025a8; backdrop-filter:blur(6px); padding:5px 10px; font-size:12px; line-height:1.35; color:white }
+.card-location { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:calc(100% - 72px); position:absolute; bottom:11px; left:12px; border-radius:15px; background:#1a3025a8; backdrop-filter:blur(6px); padding:5px 10px; font-size:12px; line-height:1.35; color:white }
+.card-location svg { display:inline-block; margin-right:3px; vertical-align:-.15em }
 .card-info { display:flex; flex-direction:column; flex:1; width:100%; min-width:0; padding:14px 16px 16px; text-align:left; overflow-wrap:anywhere }
+.card-info>strong, .card-info>span:nth-child(2) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .card-info>strong { font-size:19px; line-height:1.45; font-weight:650; color:#1c3027 }
-.card-info>span:nth-child(2) { padding:4px 0 12px; font-size:14px; line-height:1.5; color:var(--muted) }
+.card-info>span:nth-child(2) { margin:4px 0 12px; font-size:14px; line-height:1.5; color:var(--muted) }
 .card-amount { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:auto; padding-right:38px; min-height:33px }
 .card-amount b { color:var(--red); font:650 24px/1.35 Arial,sans-serif; letter-spacing:-.035em }
 .card-amount b small { font-size:15px; margin-right:3px }
@@ -232,7 +252,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media(max-width:640px) {
   :root { --edge:14px }
   #app > .market-home { padding-top:12px }
-  .market-hero { aspect-ratio:1.9; min-height:207px; border-radius:15px }
+  .market-hero { min-height:207px; border-radius:15px }
+  .market-hero::before { aspect-ratio:1.9 }
   .market-hero>img { object-position:74% 50% }
   .market-hero::after { background:linear-gradient(90deg,#0d251deb, #0c291baa 39%, #0a23171c 77%, transparent) }
   .market-hero-copy { max-width:68%; padding:22px 0 34px 5.5%; text-shadow:0 1px 12px #1631244a }
@@ -268,7 +289,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .card-location svg { width:12px }
   .card-info { padding:10px 11px 11px }
   .card-info>strong { font-size:16px; line-height:1.55 }
-  .card-info>span:nth-child(2) { font-size:12px; padding-block:4px 7px }
+  .card-info>span:nth-child(2) { font-size:12px; margin-block:4px 7px }
   .card-amount { min-height:30px; gap:0 5px; padding-right:30px }
   .card-amount b { font-size:21px; letter-spacing:-.025em }
   .card-amount b small { font-size:13px; margin-right:2px }
@@ -551,3 +572,25 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   #app .flow-label { font-size:11px; gap:6px }
   #app .checkout-bar .primary { padding-inline:14px; font-size:13px }
 }
+
+/* The online store link is only enabled after a cloud session is confirmed. */
+.install-store, .phone-install-link {
+  display:inline-flex; align-items:center; justify-content:center; gap:.32rem;
+  min-height:44px; font-size:.9rem; font-weight:600; color:var(--green);
+  text-decoration:none; white-space:nowrap; flex:none;
+}
+.install-store[hidden] { display:none }
+.install-store { margin-inline-start:4px }
+.install-store:hover, .phone-install-link:hover { text-decoration:underline }
+.phone-install-link {
+  border:1px solid #c7dbce; border-radius:24px; padding:0 20px;
+  margin:0 0 14px; background:#fff;
+}
+@media(min-width:761px) and (max-width:1219px) { .install-store:not([hidden]) { display:none } }
+@media(max-width:760px){
+  .install-store { margin-inline-start:auto }
+  .install-store:not([hidden]) + .store-actions { margin-left:0 }
+  .install-store svg { display:none }
+}
+@media(max-width:358px) { .install-store:not([hidden]) { display:none } }
+@media(display-mode:standalone){ .install-store:not([hidden]),.phone-install-link { display:none } }

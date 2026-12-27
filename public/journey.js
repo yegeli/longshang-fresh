@@ -154,10 +154,17 @@ export function createJourney(api) {
     if (id !== undefined) keyword = String(id).trim().slice(0, 40);
     const current = state(), query = keyword.toLocaleLowerCase();
     const directory = current.ready && !current.error ? current : {shops:[], regions:[]};
+    // A single seller can manage specialties from many regions. A place name
+    // in the seller's title is not the origin of everything they sell.
+    const words = query.split(/\s+/u);
+    const places = new Set(words.filter(word => word.length > 1 && directory.regions.some(place =>
+      !place.preview && place.name.replace(/[\s·]/gu, '').toLocaleLowerCase().includes(word))));
     const items = query ? catalog().filter(item => {
       const shop = directory.shops.find(store => !store.preview && store.productIds.includes(item.id));
       const region = directory.regions.find(place => !place.preview && place.productIds.includes(item.id));
-      return matchesProduct(item, query, [shop?.name, shop?.procurementName, region?.name, region?.province]);
+      return words.every(word => matchesProduct(item, word, places.has(word)
+        ? [region?.name, region?.province]
+        : [shop?.name, shop?.procurementName, region?.name, region?.province]));
     }) : [];
     return `${api.title('搜索好物', 'home')}<section class="journey-page journey-search-page">${searchForm()}${keyword ? `<div class="journey-search-summary"><div><h1>“${esc(keyword)}”</h1><p role="status">找到 ${items.length} 款上架好物</p></div><button class="journey-link" data-action="journey-clear-search">清空搜索</button></div>${items.length ? productGrid(items) : empty('还没有找到这份味道', '试试商品名、产区或采购者店名，例如“苹果”“景泰”。', navigate('specialties', '去特产馆看看'))}` : `<header class="journey-page-intro"><h1>你想找哪份家乡味？</h1><p>可以搜索商品名、产区或采购者店名。</p></header><div class="journey-filter-strip" aria-label="搜索示例">${['苹果', '枸杞', '景泰', '小米', '坚果', '兰州'].map(value => `<button data-action="journey-search-example" data-keyword="${value}">${value}</button>`).join('')}</div>`}${footnote()}</section>`;
   }

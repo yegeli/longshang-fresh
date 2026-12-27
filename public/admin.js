@@ -18,9 +18,8 @@ const productStatuses = { published: '在售', draft: '草稿', offline: '已下
 const afterStatuses = { submitted: '待处理', resolved: '已完成', withdrawn: '已撤回' };
 const afterReasons = { damaged: '破损或品质问题', spec: '规格不符', delivery: '配送问题', other: '其他问题' };
 const viewNames = { overview: '经营概览', products: '商品管理', orders: '订单管理', aftersales: '售后管理', merchants: '商家账号', inventory: '库存批次' };
-// The remote preset allowlist deliberately excludes the local-only examples.
+// Both the web app and the admin API allow the same 24 named product photos.
 function imagePresets() {
-  if (isCloudMode()) return BASE_CATALOG;
   // An older draft can keep its original JPG or switch to the new WebP set.
   const previous = BASE_CATALOG.find(item => item.image === state.editor?.originalImage);
   return previous ? [...LOCAL_CATALOG, { image: previous.image, name: previous.name + '（旧图）' }] : LOCAL_CATALOG;

@@ -1,4 +1,6 @@
 import { REGIONAL_GUIDES } from './regional-guides.js';
+import { isProductAvailable } from './model.js';
+import { matchesRegionalProduct } from './regional-catalog.js';
 
 export const SPECIALTY_GUIDES = [
   {
@@ -162,3 +164,22 @@ export const COLLECTIONS = [
     image: 'assets/lily-pastry.webp'
   }
 ];
+
+const guidesById = new Map(SPECIALTY_GUIDES.map(guide => [guide.id, guide]));
+
+export function guideForProduct(product) {
+  if (!isProductAvailable(product) || !matchesRegionalProduct(product)) return null;
+  return guidesById.get(product.id) ?? null;
+}
+
+// Derive each shelf from the supplied public rows, including its cover. Never
+// turn a missing, renamed or hidden template into a product link.
+export function collectionsForProducts(products) {
+  const visible = new Map(products.filter(guideForProduct).map(product => [product.id, product]));
+  return COLLECTIONS.flatMap(collection => {
+    const productIds = collection.productIds.filter(id => visible.has(id));
+    if (!productIds.length) return [];
+    const coverId = productIds.find(id => `assets/${id}.webp` === collection.image) ?? productIds[0];
+    return [{ ...collection, productIds, coverId, image: visible.get(coverId).image }];
+  });
+}

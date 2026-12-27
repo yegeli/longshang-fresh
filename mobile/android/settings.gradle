@@ -9,3 +9,4 @@ dependencyResolutionManagement {
 
 rootProject.name = 'LongshangFresh'
 include ':app'
+include ':online'

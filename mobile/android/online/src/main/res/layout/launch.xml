@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true"
+    android:scrollbars="none">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
+        <ImageView
+            android:layout_width="82dp"
+            android:layout_height="82dp"
+            android:importantForAccessibility="no"
+            android:src="@mipmap/ic_launcher" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:letterSpacing="0.08"
+            android:text="@string/app_name"
+            android:textColor="@color/brand"
+            android:textSize="25sp"
+            android:textStyle="bold" />
+        <ProgressBar
+            android:id="@+id/loading"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="96dp"
+            android:layout_height="6dp"
+            android:layout_marginTop="24dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/brand" />
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:text="@string/opening"
+            android:textColor="@color/brand"
+            android:textSize="17sp" />
+        <TextView
+            android:id="@+id/message"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:lineSpacingExtra="4dp"
+            android:maxWidth="310dp"
+            android:text="@string/welcome"
+            android:textColor="@color/quiet"
+            android:textSize="15sp" />
+        <LinearLayout
+            android:id="@+id/actions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <Button
+                android:id="@+id/retry"
+                style="@style/LaunchAction"
+                android:background="@drawable/action_primary"
+                android:text="@string/retry"
+                android:textColor="@android:color/white" />
+            <Button
+                android:id="@+id/browser"
+                style="@style/LaunchAction"
+                android:text="@string/browser" />
+            <Button
+                android:id="@+id/copy"
+                style="@style/LaunchAction"
+                android:text="@string/copy"
+                android:textColor="@color/quiet"
+                android:textSize="14sp" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/host"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:textColor="@color/quiet"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>

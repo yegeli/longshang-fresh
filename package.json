@@ -1,6 +1,6 @@
 {
   "name": "longshang-fresh",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -28,6 +28,7 @@
     "prepare:cloudbase": "node scripts/prepare-cloudbase.mjs",
     "test:cloudbase:runtime": "node tests/cloudbase-runtime-smoke.cjs",
     "build:distribution": "node scripts/build-distribution.mjs",
+    "prepare:android-download": "node scripts/prepare-android-download.mjs",
     "build:web": "node scripts/build-web.mjs",
     "test:browser": "npm run build:web && npm --prefix tools/browser test"
   },

@@ -1,3 +1,4 @@
+import { guideForProduct, collectionsForProducts } from '../public/specialty-content.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -21,7 +22,7 @@ function harness({cloud=true,rows=[APPLE,GOJI],sameShop=false}={}){
     shopForProduct:id=>copy(ownership.get(id)||null),getStorefrontState:()=>({...directory}),route:()=>[path],nav:value=>{path=value;},
     toast:value=>notices.push(value),render(){},updateTabs(){},title:()=>'',miniProduct:()=>'',productCard:()=>'',newId:()=> 'DEMO-LOCAL-SHOP',
     addOrder:order=>localOrders.push(order),createCloudOrder:async(...args)=>{calls.push(copy(args));if(failure)throw new Error(failure);return {id:'DEMO-CLOUD-SHOP'};}};
-  const factory=load({...model,esc,icon,localStorage:storage,isCloudMode:()=>cloud,getCloudState:()=>({session:{user:{id:'buyer-test'}}}),imageFor:product=>product?.image,SPECIALTY_GUIDES:[],COLLECTIONS:[]});
+  const factory=load({...model,esc,icon,localStorage:storage,isCloudMode:()=>cloud,getCloudState:()=>({session:{user:{id:'buyer-test'}}}),imageFor:product=>product?.image,guideForProduct,collectionsForProducts});
   const state=()=>({cart:JSON.parse(values.get(model.CART_KEY)),favorites:[],recent:[],preferredAddress:'gansu',ready:true,error:'',accountId:'buyer-test',version:1});
   api.getBuyerState=state;api.refreshBuyerState=async()=>state();
   api.mutateBuyerState=async transform=>{const draft=state();const next=transform(draft)||draft;values.set(model.CART_KEY,JSON.stringify(next.cart));return state();};

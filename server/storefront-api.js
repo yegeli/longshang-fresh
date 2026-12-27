@@ -1,4 +1,4 @@
-import { buildStorefront } from '../public/storefront-data.js';
+import { buildRegionalStorefront, buildStorefront } from '../public/storefront-data.js';
 import { visibleSellerSQL } from './merchant-access.js';
 
 async function publicShopId(ownerId) {
@@ -29,8 +29,9 @@ export async function handleStorefrontApi(request, env, helpers) {
           : '从景泰出发的好物示范店，展示当前已上架的模拟特产与采收介绍；商品与采购资料待真实货源核实。' });
     }
     const product = JSON.parse(row.product_json);
-    products.push({ id: row.id, origin: product.origin, image: product.image, shopId: owners.get(row.owner_id).id });
+    products.push({ id: row.id, name: product.name, origin: product.origin, image: product.image, shopId: owners.get(row.owner_id).id });
     for (const value of [row.updated_at, row.merchant_updated_at]) if (value && (!updatedAt || value > updatedAt)) updatedAt = value;
   }
-  return json(buildStorefront(products, [...owners.values()], updatedAt));
+  const directory = env.AUTH_MODE === 'wechat' ? buildStorefront : buildRegionalStorefront;
+  return json(directory(products, [...owners.values()], updatedAt));
 }

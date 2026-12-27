@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">陇上鲜集</string>
+    <string name="opening">正在打开商城…</string>
+    <string name="welcome">从甘肃景泰出发，逛一逛西北好物。</string>
+    <string name="continue_shopping">继续逛商城</string>
+    <string name="retry">重新打开商城</string>
+    <string name="browser">在浏览器中打开</string>
+    <string name="copy">复制商城网址</string>
+    <string name="copied">已复制商城网址</string>
+    <string name="offline">暂时没有网络</string>
+    <string name="no_connection">请连接无线网络或移动数据，再重新打开商城。</string>
+    <string name="missing">请先启用浏览器</string>
+    <string name="install">请安装或启用支持 HTTPS 的浏览器，再重新打开商城。</string>
+    <string name="failed">暂时无法打开商城</string>
+    <string name="retry_hint">请检查网络后重试，也可以在浏览器中打开同一商城。</string>
+    <string name="same_account">用同一个账号登录，手机和网页可以一起查看购物车与订单。</string>
+</resources>

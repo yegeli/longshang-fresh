@@ -2,7 +2,7 @@ import { CATALOG, getProduct, money, CART_KEY, validCart, addToCart, quoteCart, 
 import { icon, esc } from './ui.js';
 import { isCloudMode, getCloudState } from './cloud-client.js';
 import { imageFor } from './media-store.js';
-import { SPECIALTY_GUIDES, COLLECTIONS } from './specialty-content.js';
+import { guideForProduct, collectionsForProducts } from './specialty-content.js';
 import { CATEGORY_NAMES } from './regional-catalog.js';
 import { PRICE_ORDERS, PRICE_RANGES, cheapestAvailableVariant, filterSpecialties } from './discovery.js';
 import { getBuyerState, refreshBuyerState, mutateBuyerState, consumeBuyerOrder } from './buyer-state-store.js';
@@ -56,7 +56,11 @@ export function createExperience(api) {
   function saveLibrary(){if(isCloudMode())throw new Error('云端收藏需要等待账号保存确认。');try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(library));}catch{libraryMemoryOnly=true;api.toast('收藏暂存在本次页面中，关闭后会消失。');}}
   readCart();readLibrary();
   function favorite(id){return library.favorites.includes(id);}
-  function signInHref(){const path=(api.route?.()||['mine']).map(value=>encodeURIComponent(value)).join('/');return `/signin-with-chatgpt?return_to=${encodeURIComponent('/index.html#/'+path)}`;}
+  function signInHref() {
+    const page = api.route?.()[0];
+    const path = ['mine','cart','favorites','history','preferences'].includes(page) ? page : 'mine';
+    return '/signin-with-chatgpt?return_to=' + encodeURIComponent('/index.html#/' + path);
+  }
   function buyerGate(label='购物资料'){
     if(!isCloudMode())return '';
     applyBuyerState();const session=getCloudState(),snapshot=buyerSnapshot;
@@ -94,9 +98,11 @@ export function createExperience(api) {
     if(refresh)await buyerRefresh();applyBuyerState();
     if(manual)api.toast(buyerSnapshot?.error||(!accountId()?'登录后可同步购物资料。':'已读取账号购物资料'));
   }
-  function beforeRender(page,id){
+  function beforeRender(page,id,{accountChanged=false}={}){
     if(isCloudMode())applyBuyerState();
     const pid=page==='product'?(id||api.selection.productId):'';
+    // Staying on a product while switching accounts isn't a visit by the new buyer.
+    if(accountChanged){lastProductPage=pid;return;}
     if(pid===lastProductPage)return;
     if(!isProductAvailable(getProduct(pid))){lastProductPage='';return;}
     readLibrary();
@@ -115,10 +121,10 @@ export function createExperience(api) {
   function catalogCard(p){return api.productCard(p);}
   function collectionItems(c) {
     const products = c.productIds.map(getProduct).filter(isProductAvailable);
-    return { products, cover: products.find(p => p.image === c.image) || products[0] };
+    return { products, cover: products.find(p => p.id === c.coverId) || products[0] };
   }
   function collectionCard(c){const {cover}=collectionItems(c);if(!cover)return '';return `<button class="collection-card" data-action="navigate" data-route="collection/${c.id}"><img src="${esc(imageFor(cover))}" alt="${esc(c.title)}示意" loading="lazy"><span class="collection-shade"></span><span class="collection-label">${esc(c.subtitle)}</span><strong>${esc(c.title)}</strong><span class="collection-arrow">${icon('arrow',17)}</span></button>`;}
-  function decorateHome(html){const discoveries=`<section class="discovery-section"><div class="section-heading"><div><h2>换个方式，逛家乡</h2><p>按一顿饭、一份果盘，找到喜欢的味道</p></div><button class="text-link" data-action="navigate" data-route="specialties">特产馆 ${icon('arrow',13)}</button></div><div class="collection-strip">${COLLECTIONS.map(collectionCard).join('')}</div>${isProductAvailable(getProduct('jingtai-apple')) ? `<button class="field-notes-entry" data-action="navigate" data-route="guide/jingtai-apple"><span>好物小课堂</span><div><h3>苹果不是越大越好，<br>先看清你买的规格。</h3><p>从果径、净重到包装，带你看懂商品页。</p></div>${icon('arrow',20)}</button>` : ''}</section>`;return html.replace('<div class="category-tabs catalog-tabs"',`${discoveries}<div class="category-tabs catalog-tabs"`);}
+  function decorateHome(html){const discoveries=`<section class="discovery-section"><div class="section-heading"><div><h2>换个方式，逛家乡</h2><p>按一顿饭、一份果盘，找到喜欢的味道</p></div><button class="text-link" data-action="navigate" data-route="specialties">特产馆 ${icon('arrow',13)}</button></div><div class="collection-strip">${collectionsForProducts(CATALOG).map(collectionCard).join('')}</div>${guideForProduct(getProduct('jingtai-apple')) ? `<button class="field-notes-entry" data-action="navigate" data-route="guide/jingtai-apple"><span>好物小课堂</span><div><h3>苹果不是越大越好，<br>先看清你买的规格。</h3><p>从果径、净重到包装，带你看懂商品页。</p></div>${icon('arrow',20)}</button>` : ''}</section>`;return html.replace('<div class="category-tabs catalog-tabs"',`${discoveries}<div class="category-tabs catalog-tabs"`);}
   function specialtyPath() {
     return filters.category === 'all' ? 'specialties' : 'specialties/' + filters.category;
   }
@@ -167,8 +173,8 @@ export function createExperience(api) {
 
   function relatedReading(visible) {
     const matches = new Set(visible.map(item => item.id));
-    const collections = COLLECTIONS.filter(c => c.productIds.some(id => matches.has(id)));
-    const guides = SPECIALTY_GUIDES.filter(g => matches.has(g.id));
+    const collections = collectionsForProducts(CATALOG).filter(c => c.productIds.some(id => matches.has(id)));
+    const guides = visible.map(guideForProduct).filter(Boolean);
     return specialtyShelf('collections', '按场景挑好物', collections, c => {
       const { products, cover } = collectionItems(c);
       return `<button data-action="navigate" data-route="collection/${esc(c.id)}">
@@ -238,9 +244,9 @@ export function createExperience(api) {
       <p class="page-footnote">商品、产地与价格均为模拟资料，图片仅供示意。</p>
     </section>`;
   }
-  function guide(id){const g=SPECIALTY_GUIDES.find(g=>g.id===id),p=getProduct(id);if(!g||!isProductAvailable(p))return api.title('特产详情',specialtyPath())+empty('这份指南暂未收录','可以先看看其他商品的挑选与吃法。');return `${api.title('特产详情',specialtyPath())}<article class="guide-page"><div class="guide-hero"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}示意"><span>好物指南 · 图片示意</span></div><div class="guide-body"><span class="eyebrow">${esc(g.kicker)}</span><h1>${esc(g.title)}</h1><p class="guide-intro">${esc(g.intro)}</p><div class="flavor-card">${icon('sun',22)}<div><span>先认识这一口</span><p>${esc(g.flavor)}</p></div></div><section class="guide-section"><span class="section-index">01</span><h2>怎么挑，才合适？</h2><ol class="selection-tips">${g.selectionTips.map((t,i)=>`<li><b>${i+1}</b><p>${esc(t)}</p></li>`).join('')}</ol></section><section class="guide-section"><span class="section-index">02</span><h2>家常吃法，不必复杂</h2><div class="recipe-grid">${g.uses.map(u=>`<div><span>${icon('bowl',22)}</span><h3>${esc(u.name)}</h3><p>${esc(u.description)}</p></div>`).join('')}</div></section><section class="guide-section"><span class="section-index">03</span><h2>挑选前，常问这些</h2><div class="guide-faq">${g.faq.map(f=>`<details><summary>${esc(f.q)}<span>+</span></summary><p>${esc(f.a)}</p></details>`).join('')}</div></section><section class="guide-section"><h2>也适合放进这份日常</h2><div class="catalog-grid">${g.pairingIds.map(getProduct).filter(isProductAvailable).map(catalogCard).join('')}</div></section><p class="page-footnote">${esc(g.notes)}</p></div></article><div class="guide-purchase"><div><strong>${esc(p.name)}</strong><span>查看规格、介绍与模拟价格</span></div><button class="primary" data-action="view-product" data-product="${p.id}">去看商品 ${icon('arrow',14)}</button></div>`;}
+  function guide(id){const p=getProduct(id),g=guideForProduct(p);if(!g)return api.title('特产详情',specialtyPath())+empty('这份指南暂未收录','可以先看看其他商品的挑选与吃法。');const paired=g.pairingIds.map(getProduct).filter(guideForProduct);return `${api.title('特产详情',specialtyPath())}<article class="guide-page"><div class="guide-hero"><img src="${esc(imageFor(p))}" alt="${esc(p.name)}示意"><span>好物指南 · 图片示意</span></div><div class="guide-body"><span class="eyebrow">${esc(g.kicker)}</span><h1>${esc(g.title)}</h1><p class="guide-intro">${esc(g.intro)}</p><div class="flavor-card">${icon('sun',22)}<div><span>先认识这一口</span><p>${esc(g.flavor)}</p></div></div><section class="guide-section"><span class="section-index">01</span><h2>怎么挑，才合适？</h2><ol class="selection-tips">${g.selectionTips.map((t,i)=>`<li><b>${i+1}</b><p>${esc(t)}</p></li>`).join('')}</ol></section><section class="guide-section"><span class="section-index">02</span><h2>家常吃法，不必复杂</h2><div class="recipe-grid">${g.uses.map(u=>`<div><span>${icon('bowl',22)}</span><h3>${esc(u.name)}</h3><p>${esc(u.description)}</p></div>`).join('')}</div></section><section class="guide-section"><span class="section-index">03</span><h2>挑选前，常问这些</h2><div class="guide-faq">${g.faq.map(f=>`<details><summary>${esc(f.q)}<span>+</span></summary><p>${esc(f.a)}</p></details>`).join('')}</div></section>${paired.length ? `<section class="guide-section"><h2>也适合放进这份日常</h2><div class="catalog-grid">${paired.map(catalogCard).join('')}</div></section>` : ''}<p class="page-footnote">${esc(g.notes)}</p></div></article><div class="guide-purchase"><div><strong>${esc(p.name)}</strong><span>查看规格、介绍与模拟价格</span></div><button class="primary" data-action="view-product" data-product="${p.id}">去看商品 ${icon('arrow',14)}</button></div>`;}
   function collection(id) {
-    const c = COLLECTIONS.find(item => item.id === id);
+    const c = collectionsForProducts(CATALOG).find(item => item.id === id);
     const { products, cover } = c ? collectionItems(c) : {};
     const title = api.title('好物专题', specialtyPath());
     if (!cover) return title + empty('这份专题暂未收录', '可以先去特产馆看看。');
@@ -256,7 +262,7 @@ export function createExperience(api) {
       </div>
     </section>`;
   }
-  function detailExtras(p){const g=SPECIALTY_GUIDES.find(g=>g.id===p.id);if(!g||!isProductAvailable(p))return '';return `<section class="surface product-guide-teaser"><div class="section-line"><h2>不只看规格，也看怎么选</h2><span>${icon('book',19)}</span></div><p class="body-copy">${esc(g.flavor)}</p><div class="detail-tip"><span>挑选小提示</span><p>${esc(g.selectionTips[0])}</p></div><div class="recipe-mini">${g.uses.map(u=>`<div><strong>${esc(u.name)}</strong><p>${esc(u.description)}</p></div>`).join('')}</div><button class="text-link" data-action="navigate" data-route="guide/${p.id}">查看完整特产详情 · 挑选与吃法 ${icon('arrow',14)}</button></section>`;}
+  function detailExtras(p){const g=guideForProduct(p);if(!g)return '';return `<section class="surface product-guide-teaser"><div class="section-line"><h2>不只看规格，也看怎么选</h2><span>${icon('book',19)}</span></div><p class="body-copy">${esc(g.flavor)}</p><div class="detail-tip"><span>挑选小提示</span><p>${esc(g.selectionTips[0])}</p></div><div class="recipe-mini">${g.uses.map(u=>`<div><strong>${esc(u.name)}</strong><p>${esc(u.description)}</p></div>`).join('')}</div><button class="text-link" data-action="navigate" data-route="guide/${p.id}">查看完整特产详情 · 挑选与吃法 ${icon('arrow',14)}</button></section>`;}
   function favoriteButton(p){return `<button class="service-button favorite-button ${favorite(p.id)?'is-favorite':''}" data-action="x-favorite" data-product="${esc(p.id)}" ${mutationBusy?'disabled':''} aria-pressed="${favorite(p.id)}" aria-label="${favorite(p.id)?'取消收藏':'收藏'}${esc(p.name)}">${icon('heart')}<span>${favorite(p.id)?'已收藏':'收藏'}</span></button>`;}
   function productBar(p, x) {
     const stock = api.availability(p, x.variant.id, x.quantity);
@@ -267,7 +273,7 @@ export function createExperience(api) {
         ${icon('cart')}<span>购物车</span>${count ? `<b class="detail-cart-count">${count > 99 ? '99+' : count}</b>` : ''}
       </button>
       ${favoriteButton(p)}
-      <button class="secondary add-cart-button" data-action="x-add-cart" ${stock.available && !busy ? '' : 'disabled'}>${busy ? '正在同步' : '加入购物车'}</button>
+      <button class="secondary add-cart-button" data-action="x-add-cart" data-variant="${esc(x.variant.id)}" data-price="${x.variant.price}" ${stock.available && !busy ? '' : 'disabled'}>${busy ? '正在同步' : '加入购物车'}</button>
       <button class="primary" data-action="checkout" ${stock.available ? '' : 'disabled'}>${stock.available ? '立即选购' : isProductAvailable(p) ? '暂不可选购' : '暂未上架'}</button>
     </div>`;
   }
@@ -281,7 +287,9 @@ export function createExperience(api) {
     const afterCount=orders.filter(order=>order.afterSale?.status==='submitted').length;
     const available=!isCloudMode()||(buyerSnapshot?.ready&&buyerSnapshot.accountId===accountId());
     const total=value=>available?value:'—';
-    return `<section class="mine-page"><div class="mine-profile"><span class="profile-avatar">陇</span><div><span class="eyebrow">好物相伴的每一天</span><h1>${user?'你好，'+esc(user.name||'体验用户'):'你好，先随便逛逛'}</h1><p>${isCloudMode()?'一份家乡味，手机电脑接着逛。':'不用登录，先把喜欢的生活逛一遍。'}</p></div><span class="local-badge">${isCloudMode()?'账号同步':'本机演示'}</span></div>${user?(api.accountPanel?.()||''):''}${buyerNotice()}<div class="mine-stats"><button data-action="navigate" data-route="favorites"><strong>${total(library.favorites.length)}</strong><span>我的收藏</span></button><button data-action="navigate" data-route="history"><strong>${total(library.recent.length)}</strong><span>浏览足迹</span></button><button data-action="navigate" data-route="cart"><strong>${total(cart.reduce((sum,row)=>sum+row.quantity,0))}</strong><span>购物车好物</span></button></div><div class="mine-orders"><div class="section-line"><h2>我的订单</h2><button class="text-link" data-action="go-orders">全部订单 ${icon('arrow',13)}</button></div><div class="order-shortcuts"><button data-action="x-orders" data-filter="waiting">${icon('box',25)}<span>待发货</span><small>${waiting} 笔</small></button><button data-action="x-orders" data-filter="shipped">${icon('truck',25)}<span>待收货</span><small>${shipped} 笔</small></button><button data-action="x-orders" data-filter="received">${icon('check',25)}<span>已完成</span><small>${received} 笔</small></button><button data-action="x-orders" data-filter="aftersale">${icon('heart',25)}<span>售后服务</span><small>${afterCount} 笔待处理</small></button></div></div><div class="mine-menu"><button data-action="navigate" data-route="favorites">${icon('heart',21)}<span>我的收藏<small>留住喜欢的家乡味</small></span>${icon('arrow',15)}</button><button data-action="navigate" data-route="history">${icon('clock',21)}<span>最近看过<small>找回刚才心动的好物</small></span>${icon('arrow',15)}</button><button data-action="navigate" data-route="preferences">${icon('pin',21)}<span>使用设置<small>示例收货地区：${esc(api.addressLabel())}</small></span>${icon('arrow',15)}</button><button data-action="support">${icon('chat',21)}<span>自助帮助与客服<small>规格、配送和售后常见问题</small></span>${icon('arrow',15)}</button><button data-action="navigate" data-route="walkthrough">${icon('leaf',21)}<span>完整体验指南<small>从挑选到模拟收货、售后</small></span>${icon('arrow',15)}</button></div><a class="merchant-entry" href="admin.html#/dashboard">${icon('box',21)}<span>商家管理后台<small>改商品、换素材、处理模拟订单</small></span>${icon('arrow',15)}</a><button class="mine-guide-banner" data-action="navigate" data-route="specialties"><span>好物小课堂</span><strong>买之前，先认识它。</strong><p>特产介绍 · 挑选建议 · 家常吃法 ${icon('arrow',14)}</p></button><p class="page-footnote">${isCloudMode()?'登录后同步购物车、收藏、足迹与示例地区。客服对话仅在当前页面会话中保留。':libraryMemoryOnly||cartMemoryOnly?'部分数据仅保留至页面关闭。':'收藏、购物车和足迹保存在本浏览器。'}<br>模拟下单与收货，不含真实支付、物流或会员权益。</p></section>`;
+    return `<section class="mine-page"><div class="mine-profile"><span class="profile-avatar">陇</span><div><span class="eyebrow">好物相伴的每一天</span><h1>${user?'你好，'+esc(user.name||'体验用户'):'你好，先随便逛逛'}</h1><p>${isCloudMode()?'一份家乡味，手机电脑接着逛。':'不用登录，先把喜欢的生活逛一遍。'}</p></div><span class="local-badge">${isCloudMode()?'账号同步':'本机演示'}</span></div>${user?(api.accountPanel?.()||''):''}${buyerNotice()}
+      ${isCloudMode() ? '<a class="phone-install-link" href="./install.html">安装到手机</a>' : ''}
+      <div class="mine-stats"><button data-action="navigate" data-route="favorites"><strong>${total(library.favorites.length)}</strong><span>我的收藏</span></button><button data-action="navigate" data-route="history"><strong>${total(library.recent.length)}</strong><span>浏览足迹</span></button><button data-action="navigate" data-route="cart"><strong>${total(cart.reduce((sum,row)=>sum+row.quantity,0))}</strong><span>购物车好物</span></button></div><div class="mine-orders"><div class="section-line"><h2>我的订单</h2><button class="text-link" data-action="go-orders">全部订单 ${icon('arrow',13)}</button></div><div class="order-shortcuts"><button data-action="x-orders" data-filter="waiting">${icon('box',25)}<span>待发货</span><small>${waiting} 笔</small></button><button data-action="x-orders" data-filter="shipped">${icon('truck',25)}<span>待收货</span><small>${shipped} 笔</small></button><button data-action="x-orders" data-filter="received">${icon('check',25)}<span>已完成</span><small>${received} 笔</small></button><button data-action="x-orders" data-filter="aftersale">${icon('heart',25)}<span>售后服务</span><small>${afterCount} 笔待处理</small></button></div></div><div class="mine-menu"><button data-action="navigate" data-route="favorites">${icon('heart',21)}<span>我的收藏<small>留住喜欢的家乡味</small></span>${icon('arrow',15)}</button><button data-action="navigate" data-route="history">${icon('clock',21)}<span>最近看过<small>找回刚才心动的好物</small></span>${icon('arrow',15)}</button><button data-action="navigate" data-route="preferences">${icon('pin',21)}<span>使用设置<small>示例收货地区：${esc(api.addressLabel())}</small></span>${icon('arrow',15)}</button><button data-action="support">${icon('chat',21)}<span>自助帮助与客服<small>规格、配送和售后常见问题</small></span>${icon('arrow',15)}</button><button data-action="navigate" data-route="walkthrough">${icon('leaf',21)}<span>完整体验指南<small>从挑选到模拟收货、售后</small></span>${icon('arrow',15)}</button></div><a class="merchant-entry" href="admin.html#/dashboard">${icon('box',21)}<span>商家管理后台<small>改商品、换素材、处理模拟订单</small></span>${icon('arrow',15)}</a><button class="mine-guide-banner" data-action="navigate" data-route="specialties"><span>好物小课堂</span><strong>买之前，先认识它。</strong><p>特产介绍 · 挑选建议 · 家常吃法 ${icon('arrow',14)}</p></button><p class="page-footnote">${isCloudMode()?'登录后同步购物车、收藏、足迹与示例地区。客服对话仅在当前页面会话中保留。':libraryMemoryOnly||cartMemoryOnly?'部分数据仅保留至页面关闭。':'收藏、购物车和足迹保存在本浏览器。'}<br>模拟下单与收货，不含真实支付、物流或会员权益。</p></section>`;
   }
   function savedPage(type){
     readLibrary();const isFav=type==='favorites',heading=isFav?'我的收藏':'浏览足迹',gate=buyerGate(heading);
@@ -361,7 +369,8 @@ export function createExperience(api) {
       && (!ownership.valid || productShop(p.id)?.id === ownership.shop.id)
       && p.variants.some(v => api.availability(p, v.id, 1).available));
     const available = new Map(candidates.map(p => [p.id, p]));
-    const complements = SPECIALTY_GUIDES.filter(g => included.has(g.id)).flatMap(g => g.pairingIds);
+    const complements = [...included].flatMap(id => guideForProduct(getProduct(id))?.pairingIds ?? [])
+      .filter(id => guideForProduct(available.get(id)));
     const varied = new Map();
     for (const p of candidates) {
       if (!varied.has(p.category)) varied.set(p.category, p.id);
@@ -491,8 +500,8 @@ export function createExperience(api) {
       }
       // A refresh may have changed the recommended SKU or the price while
       // the previous card was visible. Never substitute another pack silently.
-      if (quick && ((d.variant !== undefined && d.variant !== choice.id) ||
-                    (d.price !== undefined && String(d.price) !== String(choice.price)))) {
+      if ((d.variant !== undefined && d.variant !== choice.id) ||
+                    (d.price !== undefined && String(d.price) !== String(choice.price))) {
         api.render(true);
         api.toast('商品规格或价格已变化，请核对后重新加入。');
         return true;
@@ -666,5 +675,5 @@ export function createExperience(api) {
     readCart();cart=cart.flatMap(row=>{const ordered=items.find(item=>sku(item)===sku(row));if(!ordered)return [row];return row.quantity>ordered.quantity?[{...row,quantity:row.quantity-ordered.quantity}]:[];});saveCart();api.updateTabs();return true;
   }
   function storage(event){if(isCloudMode())return;if([CART_KEY,LIBRARY_KEY,null].includes(event.key)){readCart();readLibrary();api.render(true);}}
-  return {isFavorite:favorite,prepareOrderCleanup,removeOrderedItems,orderShoppingNotice,refresh,applyBuyerState,routes,beforeRender,decorateHome,detailExtras,productBar,handleClick,handleChange,handleSubmit,storage,count:()=>{if(isCloudMode())applyBuyerState();return cart.reduce((sum,row)=>sum+row.quantity,0);},favorites:()=>{if(isCloudMode())applyBuyerState();return library.favorites.length;}};
+  return {isBusy:()=>mutationBusy||committing,isFavorite:favorite,prepareOrderCleanup,removeOrderedItems,orderShoppingNotice,refresh,applyBuyerState,routes,beforeRender,decorateHome,detailExtras,productBar,handleClick,handleChange,handleSubmit,storage,count:()=>{if(isCloudMode())applyBuyerState();return cart.reduce((sum,row)=>sum+row.quantity,0);},favorites:()=>{if(isCloudMode())applyBuyerState();return library.favorites.length;}};
 }

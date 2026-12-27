@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cn.longshang.fresh.online",
+      "sha256_cert_fingerprints": [
+        "9F:90:AB:2F:A3:97:00:58:4C:4E:8F:90:5D:A6:97:8D:72:20:D9:3B:95:4C:C0:CF:7D:0B:6B:BA:B7:E5:4E:47"
+      ]
+    }
+  }
+]

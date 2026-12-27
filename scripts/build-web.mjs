@@ -1,5 +1,5 @@
 // Add installability only to the explicitly exported, local-data Web shop.
-// Keep the cloud deployment and Android/iOS bundles free from service workers.
+// Its app-shell cache is independent of the network-only online storefront.
 import './build-distribution.mjs';
 import { cp, readFile, writeFile, rename, rm, readdir } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';

@@ -1,0 +1,38 @@
+{
+  "id": "./index.html",
+  "name": "陇上鲜集 · 西北特产",
+  "short_name": "陇上鲜集",
+  "description": "逛西北特产，选购鲜果、干果、鲜蔬、杂粮、调味和小食。商品与库存实时读取，同一账号同步购物车和模拟订单。",
+  "lang": "zh-CN",
+  "start_url": "./index.html#/home",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#104a39",
+  "background_color": "#f9f8f4",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "特产馆",
+      "url": "./index.html#/specialties"
+    },
+    {
+      "name": "购物车",
+      "url": "./index.html#/cart"
+    },
+    {
+      "name": "我的订单",
+      "url": "./index.html#/orders"
+    }
+  ]
+}

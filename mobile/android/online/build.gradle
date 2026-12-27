@@ -1,0 +1,57 @@
+import groovy.json.JsonOutput
+
+apply plugin: 'com.android.application'
+apply from: rootProject.file('launcher.gradle')
+
+// The target is a build input. No runtime intent, URL query or WebView can
+// replace it. The offline module must still configure without these settings.
+def supplied = providers.gradleProperty('storeOrigin')
+        .orElse(providers.environmentVariable('LONGSHANG_SITE_ORIGIN')).orNull
+def origin = 'https://unconfigured.invalid'
+if (supplied != null) {
+    def host
+    try { host = new URI(supplied).host } catch (URISyntaxException ignored) {}
+    if (!host || host.length() > 253 ||
+            !(host ==~ /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/) ||
+            host.tokenize('.').last() in ['example', 'invalid', 'local', 'localdomain', 'localhost', 'lan', 'test', 'internal', 'onion', 'arpa'] ||
+            !(supplied in ['https://' + host, 'https://' + host + '/'])) {
+        throw new GradleException('storeOrigin must be an HTTPS origin with a public DNS name only.')
+    }
+    origin = 'https://' + host
+}
+def association = JsonOutput.toJson([[
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: [namespace: 'web', site: origin]
+]])
+
+android {
+    namespace = 'cn.longshang.fresh.online'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'cn.longshang.fresh.online'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 21000
+        versionName = '2.1.0'
+        resValue 'string', 'store_origin', origin
+        resValue 'string', 'asset_statements', association.replace('"', '\\"')
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild').configure {
+    doFirst {
+        if (!supplied) throw new GradleException('Set LONGSHANG_SITE_ORIGIN or -PstoreOrigin for the online app.')
+    }
+}
+
+dependencies {
+    // Web browser dependencies include older, split kotlin-stdlib JDK modules.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.browser:browser:1.9.0'
+}

@@ -5,6 +5,8 @@ import { handleMerchantApi } from './merchant-api.js';
 import { handleWechatOperators } from './wechat-operators.js';
 import { handleInventoryApi } from './inventory-api.js';
 import { handleStorefrontApi } from './storefront-api.js';
+import { PRODUCT_IMAGE_ASSETS } from '../public/regional-catalog.js';
+import { handleRegionalSetup } from './regional-setup.js';
 import { handleDemoInventorySetup } from './demo-inventory-setup.js';
 import { handleWechatAuthApi, wechatIdentity, wechatSessionDTO, wechatWriteOrigin } from './wechat-auth.js';
 import { MERCHANT_PERMISSIONS, merchantDTO, hasPermission, managementGuard, visibleSellerSQL } from './merchant-access.js';
@@ -14,7 +16,8 @@ const SIGN_IN = '/signin-with-chatgpt?return_to=%2Fadmin.html';
 const SIGN_OUT = '/signout-with-chatgpt?return_to=%2Fadmin.html';
 const PRODUCT_ID = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const MEDIA_ID = /^CLOUD-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const IMAGE_ASSETS = new Set(['apples', 'goji', 'pear', 'potato', 'corn', 'onion', 'orchard', 'apple-orchard', 'apples-hero'].map(name => `assets/${name}.jpg`));
+const IMAGE_ASSETS = new Set(PRODUCT_IMAGE_ASSETS);
+const WECHAT_IMAGES = new Set(['apples', 'goji', 'pear', 'potato', 'corn', 'onion', 'orchard', 'apple-orchard', 'apples-hero'].map(name => `assets/${name}.jpg`));
 const TYPES = { image: new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']), video: new Set(['video/mp4', 'video/webm']) };
 const LIMITS = { image: 5 * 1024 * 1024, video: 30 * 1024 * 1024 };
 const HEADERS = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Cookie' };
@@ -146,14 +149,15 @@ function rejectUnknown(value, allowed, label) {
   if (!object(value) || Object.keys(value).some(key => !allowed.has(key))) fail(400, 'product_invalid', `${label}含有未知字段或格式无效。`);
 }
 
-function validateProduct(input, id, expectedVersion) {
+function validateProduct(input, id, expectedVersion, env) {
+  const images = env.AUTH_MODE === 'wechat' ? WECHAT_IMAGES : IMAGE_ASSETS;
   rejectUnknown(input, PRODUCT_KEYS, '商品');
   if (input.id !== id || !PRODUCT_ID.test(id)) fail(400, 'product_invalid', '商品编号与路径不一致或格式无效。');
   if (input.version !== undefined && input.version !== expectedVersion) fail(400, 'version_invalid', '商品版本与预期版本不一致。');
   for (const key of ['name', 'category', 'status', 'image', 'origin', 'subtitle', 'summary', 'storage', 'sizeNote', 'video', 'videoTitle', 'videoNote']) {
     if (typeof input[key] !== 'string') fail(400, 'product_invalid', `商品字段 ${key} 必须为字符串。`);
   }
-  if (!IMAGE_ASSETS.has(input.image) || input.video !== '') fail(400, 'asset_invalid', '只能选择已有内置图片，视频请通过云素材编号绑定。');
+  if (!images.has(input.image) || input.video !== '') fail(400, 'asset_invalid', '只能选择已有内置图片，视频请通过云素材编号绑定。');
   for (const key of ['imageMediaId', 'videoMediaId']) {
     if (input[key] !== undefined && input[key] !== '' && (typeof input[key] !== 'string' || !MEDIA_ID.test(input[key]))) fail(400, 'media_invalid', '云素材编号无效。');
   }
@@ -194,7 +198,7 @@ async function putProduct(request, env, id) {
   const existing = await db.prepare('SELECT owner_id,version FROM products WHERE id=?').bind(id).first();
   if (existing && user.role !== 'admin' && existing.owner_id !== user.id) fail(403, 'forbidden', '只能管理自己的商品。');
   if ((existing && expected !== existing.version) || (!existing && expected !== 0)) fail(409, 'version_conflict', '商品已被修改或不存在，请刷新后重新编辑。');
-  const product = validateProduct(body.product, id, expected);
+  const product = validateProduct(body.product, id, expected, env);
   await validateBindings(db, product, user, existing?.owner_id || user.id);
   const now = isoNow(), serialized = JSON.stringify(product);
   let saved;
@@ -337,7 +341,10 @@ export async function handleApi(request, env, options = {}) {
     const checkOrigin = input => sameOrigin(input, env);
     const authResponse = await handleWechatAuthApi(request, env, { requireDB, jsonBody, fail, json, method, providerFetch: options.wechatProviderFetch });
     if (authResponse) return authResponse;
-    // The one-time Sites maintenance operation is not exposed by a public API.
+    // Setup routes accept no caller-selected products, owner, price or stock.
+    if (env.AUTH_MODE !== 'wechat' && path === `${PREFIX}/maintenance/regional-selection`) {
+      return await handleRegionalSetup(request, env, { requireDB, sameOrigin: checkOrigin, jsonBody, fail, json, validateProduct });
+    }
     const setupResponse = env.AUTH_MODE === 'wechat' ? null : await handleDemoInventorySetup(request, env, { requireDB, sameOrigin: checkOrigin, jsonBody, fail, json });
     if (setupResponse) return setupResponse;
     if (path === `${PREFIX}/session`) {

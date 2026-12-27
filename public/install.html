@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#104a39">
+  <meta name="apple-mobile-web-app-title" content="陇上鲜集">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>安装到手机 · 陇上鲜集</title>
+  <link rel="icon" href="./assets/longshang.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/touch-icon.png">
+  <link rel="manifest" href="./shop.webmanifest">
+  <link rel="stylesheet" href="./install.css?v=21">
+  <script defer src="./install-page.js?v=21"></script>
+  <script type="module" src="./cloud-install.js?v=21"></script>
+</head>
+<body>
+  <header><nav aria-label="站点导航">
+    <a class="brand" href="./index.html#/home"><img width="40" height="40" alt="" src="./assets/longshang.svg">陇上鲜集</a>
+    <a class="go" href="./index.html#/home">进入商城</a>
+  </nav></header>
+  <main>
+    <section class="orchard" aria-labelledby="title">
+      <div><p class="kicker">陇上鲜集 · 手机版</p>
+        <h1 id="title">把西北好物<br>带到手机桌面</h1>
+        <p>随时查看在售特产和库存。在手机和电脑上登录同一账号，购物车和订单就能同步。</p>
+      </div>
+      <figure><img src="./install-qr.png" width="170" height="170" alt="此安装页的二维码"><figcaption>用手机相机扫码安装</figcaption></figure>
+    </section>
+    <section class="instructions" aria-labelledby="install-title">
+      <h2 id="install-title">选择你的设备</h2>
+      <div class="devices" role="group" aria-label="设备">
+        <button aria-controls="ios" aria-pressed="true" data-device="ios">iPhone / iPad</button>
+        <button aria-controls="android" aria-pressed="false" data-device="android">Android</button>
+      </div>
+      <div class="device" id="ios">
+        <div class="app">
+          <img src="./assets/touch-icon.png" alt="" width="72" height="72">
+          <div><h3>添加到主屏幕</h3><p>使用 Safari 安装，无需下载。</p></div>
+        </div>
+        <ol>
+          <li><div>用 <strong>Safari</strong> 打开<a href="./index.html#/home"><strong>商城首页</strong></a>。<span>如果在微信内浏览，可点下方“复制商城链接”，粘贴到 Safari 打开。</span></div></li>
+          <li><div>轻点 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-label="共享"><path d="M8 9H5v12h14V9h-3M12 14V2M8 6l4-4 4 4"/></svg> <strong>共享</strong>，选择<strong>添加到主屏幕</strong>。<span>部分版本需先点页面菜单。找不到此选项时，向下滚动并点“编辑操作”。</span></div></li>
+          <li><div>如果出现<strong>作为网页 App 打开</strong>，请将它开启，再点<strong>添加</strong>。<span>回到主屏幕，轻点“陇上鲜集”即可进入商城。</span></div></li>
+        </ol>
+        <div class="cta"><a class="primary" href="./index.html#/home">打开商城</a><button class="copy" data-copy>复制商城链接</button></div>
+        <p class="note"><a href="https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios" target="_blank" rel="noopener noreferrer">Apple 安装说明</a></p>
+      </div>
+      <div class="device" id="android">
+        <div class="app">
+          <img src="./assets/touch-icon.png" alt="" width="72" height="72">
+          <div><h3>安装安卓版</h3><p>适用于 Android 8 及以上，需有可用的系统浏览器。</p></div>
+        </div>
+        <div class="download" hidden>
+          <a class="primary" id="apk" download>下载 Android 安装包</a>
+          <p id="package-details"></p>
+          <details><summary>查看安装包校验值</summary><p>SHA-256</p><code id="digest"></code></details>
+        </div>
+        <ol hidden>
+          <li><div>通过本页下载正式签名的 <strong>APK</strong>。<span>打开下载的安装包，核对应用名称“陇上鲜集”。</span></div></li>
+          <li><div>按照系统提示完成安装，点<strong>打开</strong>进入商城。<span>联网版可与旧的离线体验版同时保留。离线版记录不会自动上传。</span></div></li>
+        </ol>
+        <aside>也可以用 Chrome 打开商城，选择浏览器菜单中的“安装应用”或“添加到主屏幕”。</aside>
+        <div class="cta"><button class="primary" id="install-web" hidden>安装网页 App</button><a class="copy" href="./index.html#/home">打开商城</a><button class="copy" data-copy>复制商城链接</button></div>
+      </div>
+      <p role="status" id="feedback" hidden></p>
+    </section>
+    <footer>商城需要联网使用。浏览商品无需登录，订单仅本人及获授权的商家或管理员可见。<br>本店使用模拟商品、价格与配送流程，不收取费用。</footer>
+  </main>
+</body></html>

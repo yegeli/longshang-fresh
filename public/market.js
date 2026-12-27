@@ -1,6 +1,6 @@
 import { esc, icon } from './ui.js';
 import { money, isProductAvailable } from './model.js';
-import { CATEGORY_NAMES } from './regional-catalog.js';
+import { CATEGORY_NAMES, displayProductImage, matchesRegionalProduct } from './regional-catalog.js';
 import { cheapestAvailableVariant } from './discovery.js';
 
 // Individual, two-colour drawings keep the category bar legible on small screens.
@@ -16,7 +16,7 @@ const shortNames = { fruit:'鲜果', dried:'干果', vegetable:'鲜蔬', grain:'
 
 export function categoryRail(items) {
   const controls = Object.entries(CATEGORY_NAMES).map(([id, label]) => {
-    const count = items.filter(item => item.category === id).length;
+    const count = items.filter(item => isProductAvailable(item) && item.category === id).length;
     if (!count) return '';
     return `<button class="category-shortcut category-${id}" data-action="navigate" data-route="specialties/${id}" aria-label="${label}，${count}款">
       <span><svg width="38" height="38" viewBox="0 0 48 48" stroke="#54432d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${drawings[id]}</svg></span>
@@ -27,9 +27,9 @@ export function categoryRail(items) {
 }
 
 const covers = [
-  ['jingtai-apple', 'cover-orchard', '果园里的红富士苹果', '苹果'],
-  ['millet', 'cover-millet', '小米、荞麦与红芸豆', '小米'],
-  ['jingtai-jujube', 'cover-dried', '红枣与核桃', '红枣']
+  ['jingtai-apple', 'cover-orchard', '果园里的红富士苹果'],
+  ['millet', 'cover-millet', '小米、荞麦与红芸豆'],
+  ['jingtai-jujube', 'cover-dried', '红枣与核桃']
 ];
 const forward = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>';
 const originLabel = (product, area) => {
@@ -38,25 +38,32 @@ const originLabel = (product, area) => {
 };
 
 export function featureBanner(items, index, api, regions) {
-  if (!items.length) return '';
-  const slides = covers.flatMap(([id, file, note, keyword]) => {
-    const item = items.find(item => item.id === id);
-    if (!item || !item.name.includes(keyword)) return [];
+  const published = items.filter(isProductAvailable);
+  if (!published.length) return '';
+  const ready = published.filter(item => cheapestAvailableVariant(item, api.availability));
+  const candidates = ready.length ? ready : published;
+  const action = ready.length ? '去选购' : '查看详情';
+  const slides = covers.flatMap(([id, file, note]) => {
+    const item = candidates.find(item => item.id === id);
+    if (!matchesRegionalProduct(item)) return [];
     // A merchant-provided hero must take precedence over a generic illustration.
-    const custom = item.imageMediaId || !(item.image === `assets/${id}.webp` || (id === 'jingtai-apple' && item.image === 'assets/apples.jpg'));
-    return [{ item, url: custom ? api.imageFor(item) : `assets/${file}.webp`, note: custom ? item.name : note, custom }];
+    const custom = item.imageMediaId || displayProductImage(item) !== `assets/${id}.webp`;
+    return [{ item, url: custom ? api.imageFor?.(item) || item.image : `assets/${file}.webp`, note: custom ? item.name : note, custom }];
   });
-  if (!slides.length) slides.push({ item: items[0], url: api.imageFor?.(items[0]) || items[0].image, note: items[0].name, custom: true });
+  if (!slides.length) {
+    const item = candidates[0];
+    slides.push({ item, url: api.imageFor?.(item) || item.image, note: item.name, custom: true });
+  }
   const selected = ((index % slides.length) + slides.length) % slides.length;
   const { item, url, note, custom } = slides[selected];
   const area = regions.find(region => !region.preview && region.productIds.includes(item.id));
   return `<section class="market-hero${custom ? ' has-custom-image' : ''}" aria-label="本期推荐" aria-roledescription="轮播图">
     <img src="${esc(url || 'assets/orchard.jpg')}" fetchpriority="high" alt="${esc(note)}示意图">
     <div class="market-hero-copy" aria-live="polite" aria-atomic="true">
-      <span class="cover-origin">${icon('pin', 16)} ${esc(originLabel(item, area))}</span>
+      <span class="cover-origin">${icon('pin', 16)} <span>${esc(originLabel(item, area))}</span></span>
       <h1>${esc(item.name)}</h1>
       <p>${esc(item.subtitle)}</p>
-      <button class="hero-buy" data-action="view-product" data-product="${esc(item.id)}" aria-label="去选购${esc(item.name)}">去选购 ${forward}</button>
+      <button class="hero-buy" data-action="view-product" data-product="${esc(item.id)}" aria-label="${action}${esc(item.name)}">${action} ${forward}</button>
     </div>
     ${slides.length > 1 ? `<div class="cover-nav">${slides.map((slide,i) => `<button aria-label="切换至${esc(slide.item.name)}" data-action="cover-index" data-index="${i}" aria-pressed="${selected===i}"><span></span></button>`).join('')}</div>
       <div class="cover-arrows"><button data-action="cover-shift" data-direction="-1" aria-label="上一张推荐">${icon('back',21)}</button><button data-action="cover-shift" data-direction="1" aria-label="下一张推荐">${icon('arrow',21)}</button></div>` : ''}
@@ -65,29 +72,35 @@ export function featureBanner(items, index, api, regions) {
 
 const promotedIds = ['jingtai-apple', 'longnan-walnut', 'seedless-grape', 'millet', 'lanzhou-lily', 'dunhuang-apricot', 'gangu-chili', 'lily-pastry', 'bailan-melon', 'longnan-pepper', 'jingtai-jujube', 'highland-barley'];
 export function recommendations(items, selection, availability) {
-  const byId = new Map(items.map(product => [product.id, product]));
-  const chosen = promotedIds.map(id => byId.get(id)).filter(Boolean);
-  const rest = items.filter(product => !promotedIds.includes(product.id));
-  const all = [...chosen, ...rest];
-  if (selection === 'value') return all.filter(item => cheapestAvailableVariant(item, availability)?.price < 2000);
-  if (selection === 'table') return all.filter(item => ['grain', 'pantry', 'vegetable'].includes(item.category));
-  return all;
+  const published = items.filter(isProductAvailable);
+  const byId = new Map(published.map(product => [product.id, product]));
+  const chosen = promotedIds.map(id => byId.get(id)).filter(matchesRegionalProduct);
+  const ready = [], waiting = [];
+  for (const item of [...chosen, ...published.filter(item => !chosen.includes(item))]) {
+    if (selection === 'table' && !['grain', 'pantry', 'vegetable'].includes(item.category)) continue;
+    const variant = cheapestAvailableVariant(item, availability);
+    if (selection === 'value' && (!variant || variant.price >= 2000)) continue;
+    (variant ? ready : waiting).push(item);
+  }
+  return [...ready, ...waiting];
 }
 
 export function marketCard(product, { availability, imageFor, area, selected = false }) {
   const available = isProductAvailable(product);
   const choice = cheapestAvailableVariant(product, availability);
   const variant = choice || product.variants.reduce((a,b) => a.price <= b.price ? a : b);
+  const status = choice ? '' : !available ? '未上架'
+    : availability?.(product, variant.id, 1)?.stock === null ? '库存待确认' : '待备货';
   const name = esc(product.name), id = esc(product.id), weight = esc(variant.weight.replace(/^净(?:重|含量)\s*/u,''));
   const cost = money(variant.price);
   return `<article class="catalog-card">
-    <button class="card-view" data-action="view-product" data-product="${id}" aria-label="查看${name}，${weight}，模拟价${cost}元">
+    <button class="card-view" data-action="view-product" data-product="${id}" aria-label="查看${name}，${weight}，模拟价${cost}元${status ? '，' + status : ''}">
       <span class="card-photo">
         <img src="${esc(imageFor(product))}" alt="${name}示意图" loading="lazy" decoding="async">
         <span class="card-location">${icon('pin',13)}${esc(originLabel(product,area))}</span>
       </span>
       <span class="card-info"><strong>${name}</strong><span>${weight} · ${esc(variant.label)}</span>
-        <span class="card-amount"><b><small>¥</small>${cost}</b><em>${choice ? '' : (available ? '待备货' : '未上架')}</em></span>
+        <span class="card-amount"><b><small>¥</small>${cost}</b><em>${status}</em></span>
       </span>
     </button>
     <button class="card-save" data-action="x-favorite" data-product="${id}" aria-pressed="${selected}" aria-label="${selected ? '取消收藏' : '收藏'}${name}">${icon('heart',18)}</button>

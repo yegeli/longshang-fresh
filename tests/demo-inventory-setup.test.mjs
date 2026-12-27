@@ -245,3 +245,104 @@ test('configured inventory supports quote, reserve, ship, receive and aftersale 
   assert.deepEqual(await data(await f.setup()), { seededIds: IDS, skippedIds: [], replayed: true });
   assert.deepEqual(f.rows('product_inventory'), reserved);
 });
+
+const REGIONAL_PATH = '/maintenance/regional-selection';
+function rollout(f, options = {}) {
+  return f.call(REGIONAL_PATH, { method: 'POST', body: {}, headers: { 'X-Selection-Setup-Token': 'c'.repeat(64) }, ...options });
+}
+function enableRollout(f) {
+  f.env.REGIONAL_SELECTION_TOKEN = 'c'.repeat(64);
+  f.env.REGIONAL_SELECTION_EXPIRES_AT = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+}
+
+test('regional selection is a separate explicit, short-lived, same-origin Sites operation', async t => {
+  const f = fixture(t); await f.catalog();
+  const before = f.snapshot();
+  await data(await rollout(f), 404);
+  enableRollout(f);
+  await data(await rollout(f, { headers: {}, token: TOKEN, user: ADMIN }), 404);
+  await data(await rollout(f, { headers: { 'X-Selection-Setup-Token': TOKEN } }), 403);
+  await data(await rollout(f, { body: { stock: 999 } }), 400);
+  await data(await rollout(f, { origin: null }), 403);
+  await data(await rollout(f, { origin: 'https://other.test' }), 403);
+  await data(await f.call(REGIONAL_PATH), 404);
+  f.env.AUTH_MODE = 'wechat';
+  await data(await rollout(f), 404);
+  delete f.env.AUTH_MODE;
+  f.env.REGIONAL_SELECTION_EXPIRES_AT = new Date(Date.now() - 1).toISOString();
+  await data(await rollout(f), 404);
+  assert.deepEqual(f.snapshot(), before);
+});
+
+test('18 new products with 36 prices and auditable opening stock preserve all legacy rows, including sold-out stock', async t => {
+  const f = fixture(t); await f.catalog(); await f.configure('corn', { small: 0, family: 12 }); await data(await f.setup());
+  const before = f.snapshot();
+  enableRollout(f);
+  const [a,b] = await Promise.all([rollout(f),rollout(f)]);
+  const results = await Promise.all([data(a),data(b)]);
+  assert.equal(results.filter(row => !row.replayed).length, 1);
+  assert.deepEqual(results[0].seededIds, results[1].seededIds);
+  assert.equal(results[0].seededIds.length, 18);
+  const { products } = await data(await f.call('/products'));
+  const { inventories } = await data(await f.call('/inventory'));
+  assert.equal(products.length, 24);
+  assert.equal(new Set(products.map(p => p.category)).size, 6);
+  assert.equal(inventories.length, 24);
+  for (const key of ['products','inventory_events','product_inventory','orders','setup_operations']) {
+    assert.deepEqual(f.rows(key).slice(0, before[key].length), before[key]);
+  }
+  assert.equal(f.rows('inventory_events').length, 24);
+  for (const id of results[0].seededIds) {
+    const product = products.find(p => p.id === id);
+    assert.equal(product.image, 'assets/' + id + '.webp');
+    assert.deepEqual(product.variants.map(v => v.id), ['small','family']);
+    assert.ok(product.variants.every(v => v.price > 0));
+    const inventory = inventories.find(row => row.productId === id);
+    assert.deepEqual(inventory.stocks, { small:20, family:12 });
+    assert.equal(inventory.version,1);
+    const [event] = f.rows('inventory_events').filter(row => row.product_id === id);
+    assert.deepEqual(JSON.parse(event.after_json), inventory);
+    assert.equal(event.actor_id, 'system:regional-selection-18-v1');
+  }
+  // A later depletion is never replenished, even if rollout is replayed.
+  f.DB.sqlite.prepare("UPDATE product_inventory SET small_stock=0, version=version+1 WHERE product_id='millet'").run();
+  const replayBefore = f.snapshot();
+  assert.equal((await data(await rollout(f))).replayed,true);
+  assert.deepEqual(f.snapshot(), replayBefore);
+  delete f.env.REGIONAL_SELECTION_TOKEN;
+  await data(await rollout(f),404);
+  assert.deepEqual(f.snapshot(),replayBefore);
+});
+
+test('conflicting merchant product or membership change prevents the entire regional import', async t => {
+  for(const scenario of ['collision','role','empty','occupied']){
+    const f=fixture(t);
+    if(scenario!=='empty')await f.catalog();
+    if(scenario==='collision') f.DB.sqlite.exec("INSERT INTO products SELECT 'millet',owner_id,product_json,'draft',1,NULL,NULL,created_at,updated_at,updated_by FROM products WHERE id='corn'");
+    if(scenario==='role') f.DB.sqlite.prepare("UPDATE users SET role='buyer' WHERE user_id=?").run(ADMIN.id);
+    if(scenario==='occupied') f.DB.sqlite.exec("INSERT INTO users SELECT 'system:regional-selection-18-v1','occupied@system.invalid','prior','buyer',created_at,updated_at FROM users WHERE role='admin'");
+    const before=f.snapshot(); enableRollout(f);
+    await data(await rollout(f),scenario==='occupied'?503:409);
+    assert.deepEqual(f.snapshot(),before);
+  }
+});
+
+test('a failed stock event rolls back all new products, quantities, actor and operation claim', async t => {
+  const f = fixture(t); await f.catalog(); enableRollout(f);
+  const before = f.snapshot();
+  f.DB.failSQL = sql => /INSERT INTO inventory_events/.test(sql);
+  await data(await rollout(f),503);
+  assert.deepEqual(f.snapshot(),before);
+  f.DB.failSQL = null;
+  assert.equal((await data(await rollout(f))).seededIds.length,18);
+});
+
+test('the cloud editor can update a new WebP product but cannot submit arbitrary local or remote image URLs', async t => {
+  const f = fixture(t); await f.catalog(); enableRollout(f); await data(await rollout(f));
+  const product = (await data(await f.call('/products'))).products.find(p => p.id==='millet');
+  const write = image => f.call('/admin/products/millet', { method:'PUT',user:ADMIN, body:{expectedVersion:1,product:{...product, image}} });
+  for(const image of ['assets/custom.webp','assets/../millet.webp','https://example.test/image.webp']){
+    await data(await write(image),400);
+  }
+  assert.equal((await data(await write('assets/olive-oil.webp'))).version,2);
+});
