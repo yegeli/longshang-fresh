@@ -1,0 +1,126 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        A10000000000000000000001 = {
+            isa = PBXProject;
+            attributes = {
+                TargetAttributes = {
+                    B10000000000000000000001 = { CreatedOnToolsVersion = 16.4; };
+                    C10000000000000000000001 = { CreatedOnToolsVersion = 16.4; TestTargetID = B10000000000000000000001; };
+                };
+            };
+            buildConfigurationList = A10000000000000000000002;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            knownRegions = (en, Base);
+            mainGroup = A10000000000000000000004;
+            productRefGroup = A10000000000000000000005;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (B10000000000000000000001, C10000000000000000000001);
+        };
+        A10000000000000000000002 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (A10000000000000000000003);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        A10000000000000000000003 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphonesimulator;
+                SUPPORTED_PLATFORMS = iphonesimulator;
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_VERSION = 5.0;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        A10000000000000000000004 = {
+            isa = PBXGroup;
+            children = (B10000000000000000000005, C10000000000000000000005, A10000000000000000000005);
+            sourceTree = "<group>";
+        };
+        A10000000000000000000005 = {
+            isa = PBXGroup;
+            children = (B10000000000000000000004, C10000000000000000000004);
+            name = Products;
+            sourceTree = "<group>";
+        };
+
+        B10000000000000000000001 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = B10000000000000000000002;
+            buildPhases = (B10000000000000000000007, B10000000000000000000008);
+            buildRules = ();
+            dependencies = ();
+            name = TestHost;
+            productName = TestHost;
+            productReference = B10000000000000000000004;
+            productType = "com.apple.product-type.application";
+        };
+        B10000000000000000000002 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (B10000000000000000000003);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        B10000000000000000000003 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                PRODUCT_BUNDLE_IDENTIFIER = cn.longshang.testing.host;
+            };
+            name = Debug;
+        };
+        B10000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = TestHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        B10000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHost.swift; sourceTree = "<group>"; };
+        B10000000000000000000006 = {isa = PBXBuildFile; fileRef = B10000000000000000000005; };
+        B10000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000006); runOnlyForDeploymentPostprocessing = 0; };
+        B10000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+
+        C10000000000000000000001 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = C10000000000000000000002;
+            buildPhases = (C10000000000000000000007, C10000000000000000000008);
+            buildRules = ();
+            dependencies = (C10000000000000000000009);
+            name = WebAppUITests;
+            productName = WebAppUITests;
+            productReference = C10000000000000000000004;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        C10000000000000000000002 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (C10000000000000000000003);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        C10000000000000000000003 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+                PRODUCT_BUNDLE_IDENTIFIER = cn.longshang.testing.webapp;
+                TEST_TARGET_NAME = TestHost;
+            };
+            name = Debug;
+        };
+        C10000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = WebAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        C10000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAppUITests.swift; sourceTree = "<group>"; };
+        C10000000000000000000006 = {isa = PBXBuildFile; fileRef = C10000000000000000000005; };
+        C10000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C10000000000000000000006); runOnlyForDeploymentPostprocessing = 0; };
+        C10000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        C10000000000000000000009 = {isa = PBXTargetDependency; target = B10000000000000000000001; targetProxy = C10000000000000000000010; };
+        C10000000000000000000010 = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001; proxyType = 1; remoteGlobalIDString = B10000000000000000000001; remoteInfo = TestHost; };
+    };
+    rootObject = A10000000000000000000001;
+}

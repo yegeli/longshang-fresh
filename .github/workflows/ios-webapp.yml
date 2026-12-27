@@ -1,0 +1,33 @@
+name: iOS Safari Home Screen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  home-screen:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test Safari and the Home Screen icon on a new iPhone 16 simulator
+        timeout-minutes: 25
+        run: bash mobile/ios/webapp-test/verify.sh
+      - name: Upload small screenshots and test summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-ios-webapp
+          path: |
+            qa/ios-webapp/report.*/*.jpg
+            qa/ios-webapp/report.*/*.txt
+            qa/ios-webapp/report.*/*.json
+          if-no-files-found: warn
