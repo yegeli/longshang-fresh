@@ -1,8 +1,59 @@
-# 陇上鲜集 iOS 预览
+# 陇上鲜集 iOS
+
+## 2.1 联网版
+
+[打开线上商城](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/) · [我的订单](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/#/orders) · [商家后台](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/admin.html)
+
+这是一套独立的 iPhone 和 iPad 应用工程，最低系统版本为 iOS 16。默认应用标识为 `cn.longshang.fresh.online`，可与下方离线版并存。启动后直接在系统 Safari 浏览界面打开商城，使用网站的登录和授权。买家请使用与 Web 和 Android 相同的账号，商品、库存、订单和商家权限由同一站点提供。客户端不内置商品或订单，不会导入旧版记录，也不增加支付能力。
+
+关闭网页后可以重新登录、查看订单、进入商家后台、复制首页链接或改用系统浏览器。网络失败时可以重试原入口。登录取消时也可以重新打开登录页。应用不会读取网页里的密码、Cookie 或授权结果。换到系统浏览器或主屏幕网页版时，可能需要重新登录；请在商城的“我的”核对当前账号。
+
+### iPhone 上使用
+
+**直接使用网页版**。在 Safari 打开上方商城首页。在“分享”中选“添加到主屏幕”，再点“添加”。此方式保留网页入口，不需要下载 IPA。
+
+**安装原生应用**。解压 `LongshangOnline-Xcode.zip`，使用装有完整 Xcode 的 Mac。压缩包已带图标。直接从 Git 仓库运行时，先在仓库根目录执行 `bash mobile/ios/online/prepare.sh`。无需安装 npm 依赖。
+
+1. 连接、解锁并信任自己的设备。在 Xcode 中完成配对，按设备提示启用开发者模式。
+2. 打开 [LongshangOnline.xcodeproj](../mobile/ios/online/LongshangOnline.xcodeproj)。选中 `LongshangOnline` 目标，在 Signing & Capabilities 中选择本人的开发团队与可用的独立 Bundle Identifier。
+3. 选择目标设备，按 ⌘R 进行开发签名、安装和运行。请自行核对 Xcode 提示的签名配置和开发账号变更。
+
+**已有本机开发签名资料时，可用一条命令完成签名、安装和启动**。在解压目录或仓库根目录执行下面的命令，替换团队 ID、设备 UDID 和应用标识。UDID 可在 Xcode 的 Devices and Simulators 中查看。命令行安装需要 Xcode 支持对目标设备运行 `devicectl`。
+
+```sh
+bash mobile/ios/online/install.sh --team 本人团队ID --device 目标设备UDID --bundle-id 本人可用的联网应用标识
+```
+
+[安装脚本](../mobile/ios/online/install.sh) 只针对明确指定的设备，使用本机已有签名资料。它会核对签名团队、应用标识和商城域名，校验失败时停止安装。加 `--validate-only` 仅检查输入格式，不连接设备或使用签名资料。脚本不注册新设备、不申请证书、不提交商店。若缺少有效开发描述文件，请先在自己的 Xcode 中完成配置。无需向他人提供 Apple ID、证书、私钥或验证码。
+
+### 联网工程和构建产物
+
+默认域名在 [Store.xcconfig](../mobile/ios/online/Store.xcconfig)。如有自有站点，可在构建或安装时传入 `LONGSHANG_SITE_HOST`，只填写小写域名，不含协议、路径、端口或凭据。入口固定为 HTTPS。商城、登录、订单与商家入口均从这个域名构造。
+
+```sh
+bash mobile/ios/online/check.sh
+bash mobile/ios/online/build.sh
+bash mobile/ios/online/verify.sh
+```
+
+构建结果位于 `qa/ios-online/exports/`。单独运行 `bash mobile/ios/online/source-package.sh` 也能生成 Xcode 工程包。
+
+| 文件 | 使用方式 |
+| --- | --- |
+| `LongshangOnline-Xcode.zip` | 已准备好图标的线上工程，用自己的团队签名。 |
+| `LongshangOnline-simulator.zip` | 解压后将 `LongshangOnline.app` 拖入 Mac 上已启动的 iOS 模拟器。 |
+| `LongshangOnline-unsigned.ipa` | arm64 设备版本，未签名，不能直接安装到 iPhone 或 iPad。 |
+| `SHA256SUMS` | 在下载目录执行 `shasum -a 256 -c SHA256SUMS` 校验。 |
+
+[联网版构建工作流](https://github.com/yegeli/longshang-fresh/actions/workflows/ios-online.yml) 仅供手动运行，可选 `macos-26` 或 `macos-15-intel`。应用包名为 `longshang-ios-online`，测试结果为 `longshang-ios-online-tests`。模拟器验证另需 Node.js 22.13 或更新版本，用于选择本机已安装的运行时。
+
+验证脚本使用新建的临时模拟器安装导出的应用，截图并运行 XCTest。测试覆盖域名校验、页面路由、取消登录和重试的状态变化、系统 Safari 首次加载与关闭后再次打开。结果保存在 `qa/ios-online/report/`。Safari 首次加载成功也可能显示站点访问授权页。测试不会提交账号、写入订单或修改库存，不能据此认定买家登录、商家授权或真机安装已经通过。
+
+## 2.0 离线预览
 
 此版本面向 iOS / iPadOS 16 及以上，应用标识为 `cn.longshang.fresh`。Swift 工程使用系统 WebKit 显示随应用打包的离线商城。商品、价格、运费和订单均为模拟数据，应用不发起付款，不需要登录，也不与微信云开发或其他设备同步。
 
-## 怎么打开
+### 怎么打开
 
 | 文件 | 用法 |
 | --- | --- |
@@ -18,7 +69,7 @@ xcrun simctl install booted preview/LongshangFresh.app
 xcrun simctl launch booted cn.longshang.fresh
 ```
 
-## 从源码运行
+### 从源码运行
 
 需要完整 Xcode、已安装的 iOS Simulator 运行时，以及 Node.js 22.13 或更新版本。在仓库根目录执行以下命令。
 
@@ -32,7 +83,7 @@ open mobile/ios/LongshangFresh.xcodeproj
 
 真机调试需在 Xcode 的 Signing & Capabilities 里选择自己的开发团队并配置可用的 Bundle Identifier，然后选择已配对的设备运行。分发需要适用的证书和描述文件，使用 Product → Archive 生成签名归档。请将签名资料保留在受控环境。此流程不提交 App Store 或 TestFlight。
 
-## 生成预览包与测试
+### 生成预览包与测试
 
 ```sh
 bash mobile/ios/build.sh
@@ -45,7 +96,7 @@ bash mobile/ios/verify.sh
 
 也可以手动运行 [iOS preview 工作流](../.github/workflows/ios-preview.yml)。默认使用 `macos-26`。复测较早的 Xcode 与 iOS 模拟器时，Apple 芯片选 `macos-15`，Intel 芯片选 `macos-15-intel`。两种环境均构建双架构模拟器包，再在各自的主机架构上启动并测试。产物 `longshang-ios` 包含两个应用包和校验清单，`longshang-ios-tests` 包含模拟器截图与测试结果。请核对工作流最终状态和报告，失败时也可能保留已生成的文件供排查。
 
-## 离线与隐私
+### 离线与隐私
 
 - 买家和管理页面都由应用内的 `longshang://store` 协议提供，浏览资料、模拟订单和本机素材使用 WebKit 持久存储。删除应用可能清除这些数据，请勿录入真实顾客资料。
 - 内容策略限制脚本和媒体来源。应用内只允许打开已打包的买家和管理页面，素材许可记录使用系统文本视图展示。手动点击外部 HTTPS 链接后需再次确认才会交给浏览器。

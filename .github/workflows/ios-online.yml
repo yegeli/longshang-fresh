@@ -1,0 +1,49 @@
+name: iOS online store
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS build and simulator image
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15-intel
+
+permissions:
+  contents: read
+
+jobs:
+  online:
+    runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || 'macos-26' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate input handling without a device or account
+        run: bash mobile/ios/online/check.sh
+      - name: Build simulator and unsigned device packages
+        run: bash mobile/ios/online/build.sh
+      - name: Save app packages, Xcode project and checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-ios-online
+          path: qa/ios-online/exports/
+          compression-level: 0
+          if-no-files-found: error
+      - name: Launch the release and verify Safari in a fresh simulator
+        run: bash mobile/ios/online/verify.sh
+        timeout-minutes: 19
+      - name: Save launch screenshot and XCTest results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: longshang-ios-online-tests
+          path: qa/ios-online/report/
+          if-no-files-found: warn

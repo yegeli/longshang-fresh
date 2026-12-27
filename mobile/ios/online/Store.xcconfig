@@ -1,0 +1,3 @@
+// Public DNS name only. All entry points are constructed with HTTPS.
+LONGSHANG_SITE_HOST = jingtai-fresh-demo-1031.guangxuli.chatgpt.site
+LONGSHANG_APPLICATION_ID = cn.longshang.fresh.online
