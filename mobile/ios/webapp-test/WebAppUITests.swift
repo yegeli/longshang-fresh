@@ -39,30 +39,42 @@ final class WebAppUITests: XCTestCase {
         guard share.waitForExistence(timeout: 8), share.isHittable else {
             return stop("The Safari Share control was unavailable.")
         }
-        share.tap()
-        pause(1.4)
-        capture("02-share")
-
+        // On a newly booted simulator the system sharing service can take
+        // several seconds to start while Safari remains visibly unchanged.
         let addHome = NSPredicate(format: "label IN %@ OR identifier == %@",
                                   ["Add to Home Screen", "Add to Home screen", "添加到主屏幕"],
                                   "com.apple.UIKit.activity.AddToHomeScreen")
+        let sheet = NSPredicate(format: "label IN %@ OR identifier CONTAINS %@",
+                                ["Copy", "拷贝", "AirDrop", "Add Bookmark", "添加书签", "Add to Favorites",
+                                 "添加到个人收藏", "Edit Actions…", "编辑操作…", "Add to Reading List", "添加到阅读列表"],
+                                "com.apple.UIKit.activity.")
+        let owners = [safari, home]
+        let actions = NSCompoundPredicate(orPredicateWithSubpredicates: [sheet, addHome])
+        let isShareSheet: (XCUIApplication) -> Bool = {
+            $0.descendants(matching: .any).matching(actions).firstMatch.exists
+        }
+        share.tap()
+        var panelOwner = waitForPanel(owners, seconds: 20, contains: isShareSheet)
+        if panelOwner == nil, safari.state == .runningForeground, share.exists, share.isHittable,
+           !safari.sheets.firstMatch.exists, !safari.alerts.firstMatch.exists {
+            step("The Safari toolbar is still active. Reopening Share once.")
+            share.tap()
+            panelOwner = waitForPanel(owners, seconds: 20, contains: isShareSheet)
+        }
+        capture("02-share")
+        guard let owner = panelOwner else {
+            return stop("No identifiable Safari share sheet appeared after waiting for the system sharing service.")
+        }
+        step("The sharing actions are visible.")
         var action: XCUIElement?
         for attempt in 0..<5 {
-            if let match = visible(addHome, in: [safari, home]) {
+            if let match = visible(addHome, in: owners) {
                 action = match
                 break
             }
-            guard attempt < 4 else { break }
-            // Only scroll the share sheet. No scan for generic Continue, permission or sign-in buttons.
-            let sheet = NSPredicate(format: "label IN %@ OR identifier CONTAINS %@",
-                                    ["Copy", "拷贝", "AirDrop", "Add Bookmark", "添加书签", "Add to Favorites",
-                                     "添加到个人收藏", "Edit Actions…", "编辑操作…", "Add to Reading List", "添加到阅读列表"],
-                                    "com.apple.UIKit.activity.")
-            guard let owner = [safari, home].first(where: {
-                $0.descendants(matching: .any).matching(sheet).firstMatch.exists
-                    || $0.descendants(matching: .any).matching(addHome).firstMatch.exists
-            }) else { break }
-            let start = owner.coordinate(withNormalizedOffset: CGVector(dx: 0.51, dy: 0.85))
+            guard attempt < 4, isShareSheet(owner) else { break }
+            // Scroll only a recognized system share sheet. Never tap a recipient.
+            let start = owner.coordinate(withNormalizedOffset: CGVector(dx: 0.51, dy: 0.86))
             let end = owner.coordinate(withNormalizedOffset: CGVector(dx: 0.51, dy: 0.38))
             start.press(forDuration: 0.10, thenDragTo: end)
             pause(1)
@@ -70,10 +82,10 @@ final class WebAppUITests: XCTestCase {
         guard let action else { return stop("Safari's share sheet did not offer a tappable Add to Home Screen action.") }
         capture("03-add-action")
         action.tap()
-        pause(1.8)
         let confirmation = NSPredicate(format: "label IN %@", ["Add", "添加"])
-        guard let panel = [safari, home].first(where: {
-            $0.buttons.matching(confirmation).firstMatch.exists && $0.textFields.firstMatch.exists
+        guard let panel = waitForPanel(owners, seconds: 20, contains: { app in
+            let add = app.buttons.matching(confirmation).firstMatch
+            return add.exists && add.isHittable && app.textFields.firstMatch.exists
         }) else { return stop("The Add to Home Screen confirmation form did not appear.") }
 
         let toggle = panel.switches.matching(NSPredicate(
@@ -97,6 +109,7 @@ final class WebAppUITests: XCTestCase {
         }
 
         let icon = home.icons.matching(NSPredicate(format: "label BEGINSWITH %@", "陇上鲜集")).firstMatch
+        _ = icon.waitForExistence(timeout: 8)
         for _ in 0..<3 {
             if icon.exists && icon.isHittable { break }
             home.swipeLeft()
@@ -119,6 +132,17 @@ final class WebAppUITests: XCTestCase {
             return stop("The Home Screen is still visible after tapping the icon.")
         }
         step("Safari is not foreground. Verify the post-launch screenshots against the live product list.")
+    }
+
+    @MainActor
+    private func waitForPanel(_ apps: [XCUIApplication], seconds: TimeInterval,
+                              contains: (XCUIApplication) -> Bool) -> XCUIApplication? {
+        let until = Date().addingTimeInterval(seconds)
+        repeat {
+            pause(0.8)
+            if let owner = apps.first(where: contains) { return owner }
+        } while Date() < until
+        return nil
     }
 
     @MainActor
