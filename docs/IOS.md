@@ -10,7 +10,7 @@
 
 ### iPhone 上使用
 
-**[安装主屏幕 Web App](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/install.html#ios)**。在 Safari 打开上方商城首页，在“共享”里选择“添加到主屏幕”。如有“作为网页 App 打开”选项，请开启后点“添加”。无需安装 IPA。详见 [Apple 安装说明](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) 和[跨端同步指南](ONLINE.md)。
+**[安装主屏幕 Web App](https://jingtai-fresh-demo-1031.guangxuli.chatgpt.site/install.html#ios)**。在 Safari 打开上方商城首页，在“共享”里选择“添加到主屏幕”。如有“作为网页 App 打开”选项，请开启后点“添加”。无需安装 IPA。详见 [Apple 安装说明](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) 和[跨端同步指南](https://github.com/yegeli/longshang-fresh/blob/main/docs/ONLINE.md)。
 
 **安装原生应用**。解压 `LongshangOnline-Xcode.zip`，使用装有完整 Xcode 的 Mac。压缩包已带图标。直接从 Git 仓库运行时，先在仓库根目录执行 `bash mobile/ios/online/prepare.sh`。无需安装 npm 依赖。
 
@@ -45,9 +45,15 @@ bash mobile/ios/online/verify.sh
 | `LongshangOnline-unsigned.ipa` | arm64 设备版本，未签名，不能直接安装到 iPhone 或 iPad。 |
 | `SHA256SUMS` | 在下载目录执行 `shasum -a 256 -c SHA256SUMS` 校验。 |
 
-[联网版构建工作流](https://github.com/yegeli/longshang-fresh/actions/workflows/ios-online.yml) 仅供手动运行，可选 `macos-26` 或 `macos-15-intel`。应用包名为 `longshang-ios-online`，测试结果为 `longshang-ios-online-tests`。模拟器验证另需 Node.js 22.13 或更新版本，用于选择本机已安装的运行时。
+[联网版构建工作流](https://github.com/yegeli/longshang-fresh/actions/workflows/ios-online.yml) 仅供手动运行，可选 `macos-26`、`macos-15` 或 `macos-15-intel`。应用包名为 `longshang-ios-online`，测试结果为 `longshang-ios-online-tests`。模拟器验证另需 Node.js 22.13 或更新版本，用于选择本机已安装的运行时。
 
 验证脚本使用新建的临时模拟器安装导出的应用，截图并运行 XCTest。测试覆盖域名校验、页面路由、取消登录和重试的状态变化、系统 Safari 首次加载与关闭后再次打开。结果保存在 `qa/ios-online/report/`。Safari 首次加载成功也可能显示站点访问授权页。测试不会提交账号、写入订单或修改库存，不能据此认定买家登录、商家授权或真机安装已经通过。
+
+### 单独验证主屏幕 Web App
+
+[Safari 安装测试](https://github.com/yegeli/longshang-fresh/actions/workflows/ios-webapp.yml)只在手动发起后运行。使用完整代码仓库时，也可以在装有 Xcode、iOS 18.5 模拟器和 Node.js 的 Mac 上执行 `bash mobile/ios/webapp-test/verify.sh`。该测试独立于原生应用工程。
+
+测试新建一个 iPhone 16 模拟器，在 Safari 中打开公开商城，从共享菜单添加到主屏幕。随后点击“陇上鲜集”图标，核对独立窗口里的商品与 Safari 中载入的名称。脚本不会登录或下单。查阅 `longshang-ios-webapp` 测试附件中的 `summary.txt` 和各步骤截图，确认实际完成了哪些操作。
 
 ## 2.0 离线预览
 
