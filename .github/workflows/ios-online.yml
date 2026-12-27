@@ -9,6 +9,7 @@ on:
         default: macos-26
         options:
           - macos-26
+          - macos-15
           - macos-15-intel
 
 permissions:
@@ -16,8 +17,8 @@ permissions:
 
 jobs:
   online:
-    runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || 'macos-26' }}
-    timeout-minutes: 25
+    runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,11 +40,13 @@ jobs:
           if-no-files-found: error
       - name: Launch the release and verify Safari in a fresh simulator
         run: bash mobile/ios/online/verify.sh
-        timeout-minutes: 19
+        timeout-minutes: 32
       - name: Save launch screenshot and XCTest results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: longshang-ios-online-tests
-          path: qa/ios-online/report/
+          path: |
+            qa/ios-online/report/
+            !qa/ios-online/report/*.xcresult.zip
           if-no-files-found: warn

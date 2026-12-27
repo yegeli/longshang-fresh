@@ -71,7 +71,11 @@ final class OnlineTests: XCTestCase {
         await withCheckedContinuation { continuation in
             first.dismiss(animated: false) { continuation.resume() }
         }
-        try await Task.sleep(nanoseconds: 500_000_000)
+        for _ in 0..<100 {
+            if store.viewIfLoaded?.window != nil && store.presentedViewController == nil { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertNotNil(store.viewIfLoaded?.window)
         XCTAssertEqual(store.visit.phase, .closed)
         XCTAssertNil(store.presentedViewController)
         let preview = UIGraphicsImageRenderer(bounds: store.view.bounds).image { _ in
@@ -94,9 +98,13 @@ final class OnlineTests: XCTestCase {
     private func rootController() async throws -> OnlineStoreController {
         for _ in 0..<150 {
             let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-            if let store = windows.compactMap({ $0.rootViewController as? OnlineStoreController }).first,
-               store.viewIfLoaded?.window != nil {
-                return store
+            // A full-screen Safari presentation detaches its presenter's view
+            // from the window. The scene's visible root still owns Safari.
+            for window in windows where !window.isHidden {
+                guard let store = window.rootViewController as? OnlineStoreController else { continue }
+                if store.viewIfLoaded?.window === window || store.presentedViewController is SFSafariViewController {
+                    return store
+                }
             }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
