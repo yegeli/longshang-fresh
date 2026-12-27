@@ -25,12 +25,12 @@ jobs:
       - run: npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
       - name: Visit as a new customer and download the public release
         run: node tools/browser/verify-hosted.mjs
-      - name: Prepare the runner's disposable Android 15 device
+      - name: Prepare the runner's disposable Android 15 AOSP device
         run: |
           if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platform-tools' 'emulator' 'build-tools;36.0.0' \
-            'system-images;android-35;google_apis_playstore;x86_64' </dev/null
+            'system-images;android-35;default;x86_64' </dev/null
       - name: Verify the production signer, install twice and open the store
         run: bash mobile/android/run-emulator.sh --online
       - name: Save public checks and the isolated emulator screenshot

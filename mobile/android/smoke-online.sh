@@ -27,7 +27,7 @@ expected=$(node -p "require('./$report/public.json').sha256")
 echo "$actual" >"$report/device-sha256.txt"
 device shell am start -W -n "$app/.MainActivity" >"$report/launch.txt"
 grep -q 'Status: ok' "$report/launch.txt"
-# Only a visible catalog in Chrome counts. Record the foreground component
+# Only a priced product in the system browser counts. Record the foreground component
 # without URLs, query strings or activity extras. Preserve evidence if the OS
 # returned to the native launcher on the first attempt.
 attempted=""
@@ -63,6 +63,6 @@ for ((i = 0; i < 24; i++)); do
   fi
 done
 device exec-out screencap -p >"$report/android-unconfirmed.png"
-device shell logcat -b events -d | grep -E '(wm_on_resume_called|am_crash|am_anr|am_kill|wm_on_paused_called)' | grep -E '(com.android.chrome|cn.longshang.fresh.online)' | cut -c1-160 >"$report/browser-events.txt" || true
+device shell logcat -b events -d | grep -E '(wm_on_resume_called|am_crash|am_anr|am_kill|wm_on_paused_called)' | grep -E '(com.android.chrome|cn.longshang.fresh.online|webview.shell|org.chromium.chrome)' | cut -c1-160 >"$report/browser-events.txt" || true
 echo 'Public catalog was not confirmed in the fresh browser. Review its first-run or network status.' >&2
 exit 1

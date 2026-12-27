@@ -10,7 +10,7 @@ export ADB_LOCAL_TRANSPORT_MAX_PORT=5553 ADB_MDNS_AUTO_CONNECT=0
 
 case ${1:-} in
   '') image=default; avd=FreshOffline35; check=mobile/android/smoke.sh ;;
-  --online) image=google_apis_playstore; avd=FreshOnline35; check=mobile/android/smoke-online.sh ;;
+  --online) image=default; avd=FreshOnline35; check=mobile/android/smoke-online.sh ;;
   *) echo 'Expected no arguments or --online.' >&2; exit 2 ;;
 esac
 case $(uname -m) in

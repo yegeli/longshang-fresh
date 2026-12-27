@@ -79,6 +79,10 @@ try {
   const result={site:base,version,products:products.length,regions:regions.length,variants:products.reduce((n,v)=>n+v.variants.length,0),
     anonymousRestrictions:5,installabilityErrors,bytes:data.length,sha256,verifiedAt:new Date().toISOString()};
   await writeFile(join(out,'release.apk'),data);
+  // Cross-check the browser UI on Android against this run's public catalog.
+  const names = products.map(product => product.name);
+  assert(names.every(name => typeof name === 'string' && name.trim().length > 0));
+  await writeFile(join(out,'products.json'),JSON.stringify(names));
   await writeFile(join(report,'public.json'),JSON.stringify(result,null,2)+'\n');
   console.log(result);
 } finally { await context.close(); }
