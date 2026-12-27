@@ -27,22 +27,42 @@ expected=$(node -p "require('./$report/public.json').sha256")
 echo "$actual" >"$report/device-sha256.txt"
 device shell am start -W -n "$app/.MainActivity" >"$report/launch.txt"
 grep -q 'Status: ok' "$report/launch.txt"
-# Only a visible catalog on an untouched, anonymous system browser counts.
-for ((i = 0; i < 18; i++)); do
-  sleep 4
+# Only a visible catalog in Chrome counts. Record the foreground component
+# without URLs, query strings or activity extras. Preserve evidence if the OS
+# returned to the native launcher on the first attempt.
+attempted=""
+for ((i = 0; i < 24; i++)); do
+  sleep 3
+  current=$(device shell dumpsys window | grep -m1 'mCurrentFocus=' | cut -c1-185 || true)
+  printf '%02d %s\n' "$i" "$current" | tee -a "$report/foreground.txt"
+  if [[ $i == 0 || $i == 4 || $i == 12 ]]; then
+    device exec-out screencap -p >"$report/stage-$i.png"
+  fi
   if device shell uiautomator dump /sdcard/fresh-visible.xml >/dev/null 2>&1; then
     device exec-out cat /sdcard/fresh-visible.xml >"$out/visible.xml"
-    if grep -Eq '精选好物|时令鲜果|特产馆|景泰红富士苹果|云端商城' "$out/visible.xml"; then
-      device exec-out screencap -p >"$report/android-home.png"
-      echo 'Signed APK installed, updated, started and displayed the live public store.'
-      exit 0
-    fi
-    if grep -Eiq 'Sorry, you have been blocked|Access denied|ERR_NAME_NOT_RESOLVED' "$out/visible.xml"; then
-      echo 'Browser could not reach the public storefront.' >&2
-      break
-    fi
+    read -r action x y <<<"$(python3 mobile/android/online-screen.py $attempted <"$out/visible.xml")"
+    case "$action" in
+      catalog)
+        sleep 2
+        device exec-out screencap -p >"$report/android-home.png"
+        echo 'Signed APK installed, updated, started and displayed the live public store.'
+        exit 0 ;;
+      network)
+        echo 'Browser could not reach the public storefront.' >&2
+        break ;;
+      retry|browser)
+        if [[ $i -ge 1 && "$current" == *"$app/.MainActivity"* && $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]]; then
+          now=$(device shell dumpsys window | grep -m1 'mCurrentFocus=' || true)
+          if [[ "$now" == *"$app/.MainActivity"* ]]; then
+            echo "Using $action from the native launcher."
+            device shell input tap "$x" "$y"
+            attempted="$attempted $action"
+          fi
+        fi ;;
+    esac
   fi
 done
 device exec-out screencap -p >"$report/android-unconfirmed.png"
+device shell logcat -b events -d | grep -E '(wm_on_resume_called|am_crash|am_anr|am_kill|wm_on_paused_called)' | grep -E '(com.android.chrome|cn.longshang.fresh.online)' | cut -c1-160 >"$report/browser-events.txt" || true
 echo 'Public catalog was not confirmed in the fresh browser. Review its first-run or network status.' >&2
 exit 1
